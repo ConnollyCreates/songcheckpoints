@@ -23,13 +23,16 @@ Run repository commands from the repo root. Replace `<branch>` and `<run-id>` wi
 
 ## Cloud build and CI procedure
 
-These commands are copied from the workflow or are the next verification steps; a successful iOS build has **not** been confirmed in ROM-1 because GitHub Actions is billing-blocked.
+After JGC confirmed billing recovery, manual run [48401981351](https://github.com/ConnollyCreates/songcheckpoints/actions/runs/48401981351) passed both jobs on 2026-12-09: CheckpointCore tests and the unsigned iPhone build, including IPA artifact upload. `gh run watch` returned exit 0; the push-only release step was skipped.
 
 - Local logic tests: `swift test --package-path Packages/CheckpointCore`.
 - `.github/workflows/build.yml` (`Build`) runs on push, pull request, and manual dispatch; both jobs use `macos-latest`.
 - Cloud project generation: `brew install xcodegen` then `xcodegen generate`; `project.yml` is the source of truth.
 - Cloud unsigned device build: `xcodebuild build -project SongCheckpoints.xcodeproj -scheme SongCheckpoints -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""`.
 - The workflow packages `build/Build/Products/Release-iphoneos/SongCheckpoints.app` under `Payload/` into `SongCheckpoints-unsigned.ipa` and uploads `SongCheckpoints-unsigned-ipa` plus `xcodebuild-log` artifacts for Sideloadly/testing.
-- Every push currently deletes/recreates the public `test-build` release; ROM-1 uses a `[skip ci]` commit to avoid that publication and the known CI block. Automatic push/PR workflows are skipped.
+- Every push currently deletes/recreates the public `test-build` release; ROM-1 uses a `[skip ci]` commit to avoid that publication and the original CI block. Automatic push/PR workflows are skipped.
 - After billing is fixed, run `gh workflow run build.yml --repo ConnollyCreates/songcheckpoints --ref <branch>`, find that commit's manual run with `gh run list --repo ConnollyCreates/songcheckpoints --branch <branch> --event workflow_dispatch`, then `gh run watch <run-id> --repo ConnollyCreates/songcheckpoints --exit-status` in the same agent run; manual dispatch does not execute the push-only release step.
 - Retrieve a successful build with `gh run download <run-id> --repo ConnollyCreates/songcheckpoints --name SongCheckpoints-unsigned-ipa` (not yet verified in ROM-1).
+
+- Billing recovery (2026-12-09): JGC confirmed the lock cleared; `gh workflow run build.yml --repo ConnollyCreates/songcheckpoints --ref sc/ROM-1-agent-context` started run `48401981351`, and `gh run watch 48401981351 --repo ConnollyCreates/songcheckpoints --exit-status` returned exit 0 after both macOS jobs succeeded.
+- Runtime recovery: the prior checkout remains at `/tmp/rom-1-songcheckpoints`; GitHub no longer listed its branch, so `git push origin HEAD:refs/heads/sc/ROM-1-agent-context` restored commit `4e3945f` without force. Use `PATH="$PATH:/tmp/rom-1-gh/bin" gh ...` to expose the previously installed CLI while preserving the managed GitHub launcher.
