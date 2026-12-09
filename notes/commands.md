@@ -10,7 +10,7 @@ Run repository commands from the repo root. Replace `<branch>` and `<run-id>` wi
 - `cmp AGENTS.md CLAUDE.md` and `git diff --check` — confirm identical agent context and clean whitespace.
 - `gh run list --repo ConnollyCreates/songcheckpoints --branch v1-test-harness --limit 3 --json databaseId,conclusion,status,headSha,url` — successfully inspected baseline CI history.
 - `gh api repos/ConnollyCreates/songcheckpoints/actions/runs/43321997733/jobs --jq '.jobs[] | {id,name,conclusion,started_at,completed_at,runner_name,steps}'` — baseline jobs failed in 2–4 seconds with no runner or steps.
-- `gh api repos/ConnollyCreates/songcheckpoints/check-runs/132519511843/annotations --jq '.[] | {annotation_level,message}'` — GitHub confirmed the account is locked due to a billing issue; do not retry CI until JGC resolves it.
+- `gh api repos/ConnollyCreates/songcheckpoints/check-runs/132519511843/annotations --jq '.[] | {annotation_level,message}'` — showed the Nov 12 runs failed because the account was billing-locked at that time. That lock is cleared: ROM-2's run 48400598071 (2026-12-09) passed both jobs.
 - `gh run watch 43321997733 --repo ConnollyCreates/songcheckpoints --exit-status` — correctly returned exit 1 for the already-failed baseline run; no rerun was requested.
 
 ## Swift installation
@@ -23,13 +23,14 @@ Run repository commands from the repo root. Replace `<branch>` and `<run-id>` wi
 
 ## Cloud build and CI procedure
 
-These commands are copied from the workflow or are the next verification steps; a successful iOS build has **not** been confirmed in ROM-1 because GitHub Actions is billing-blocked.
+These commands come from the workflow. Successful iOS builds were confirmed on 2026-12-09 in ROM-2 (run 48400598071) and on the ROM-1 branch (manual run [48401981351](https://github.com/ConnollyCreates/songcheckpoints/actions/runs/48401981351)), both producing artifact `SongCheckpoints-unsigned-ipa`.
 
 - Local logic tests: `swift test --package-path Packages/CheckpointCore`.
 - `.github/workflows/build.yml` (`Build`) runs on push, pull request, and manual dispatch; both jobs use `macos-latest`.
 - Cloud project generation: `brew install xcodegen` then `xcodegen generate`; `project.yml` is the source of truth.
 - Cloud unsigned device build: `xcodebuild build -project SongCheckpoints.xcodeproj -scheme SongCheckpoints -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""`.
 - The workflow packages `build/Build/Products/Release-iphoneos/SongCheckpoints.app` under `Payload/` into `SongCheckpoints-unsigned.ipa` and uploads `SongCheckpoints-unsigned-ipa` plus `xcodebuild-log` artifacts for Sideloadly/testing.
-- Every push currently deletes/recreates the public `test-build` release; ROM-1 uses a `[skip ci]` commit to avoid that publication and the known CI block. Automatic push/PR workflows are skipped.
-- After billing is fixed, run `gh workflow run build.yml --repo ConnollyCreates/songcheckpoints --ref <branch>`, find that commit's manual run with `gh run list --repo ConnollyCreates/songcheckpoints --branch <branch> --event workflow_dispatch`, then `gh run watch <run-id> --repo ConnollyCreates/songcheckpoints --exit-status` in the same agent run; manual dispatch does not execute the push-only release step.
-- Retrieve a successful build with `gh run download <run-id> --repo ConnollyCreates/songcheckpoints --name SongCheckpoints-unsigned-ipa` (not yet verified in ROM-1).
+- Only pushes to `v1-test-harness` publish (delete and recreate) the public `test-build` release; task branches and PRs just build and upload artifacts (see build.md). Use `[skip ci]` only for docs-only commits.
+- To run CI manually: `gh workflow run build.yml --repo ConnollyCreates/songcheckpoints --ref <branch>`, find that commit's manual run with `gh run list --repo ConnollyCreates/songcheckpoints --branch <branch> --event workflow_dispatch`, then `gh run watch <run-id> --repo ConnollyCreates/songcheckpoints --exit-status` in the same agent run; manual dispatch does not execute the push-only release step.
+- Retrieve a successful build with `gh run download <run-id> --repo ConnollyCreates/songcheckpoints --name SongCheckpoints-unsigned-ipa` (verified in ROM-2).
+- If `gh` is missing in an agent run, a copy installed during ROM-1 may still be at `/tmp/rom-1-gh/bin` (use `PATH="$PATH:/tmp/rom-1-gh/bin" gh ...`); `/tmp` is cleared when WSL restarts.
