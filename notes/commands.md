@@ -23,7 +23,7 @@ Run repository commands from the repo root. Replace `<branch>` and `<run-id>` wi
 
 ## Cloud build and CI procedure
 
-These commands come from the workflow. A successful iOS build was confirmed in ROM-2 (run 48400598071, artifact `SongCheckpoints-unsigned-ipa`).
+These commands come from the workflow. Successful iOS builds were confirmed on 2026-12-09 in ROM-2 (run 48400598071) and on the ROM-1 branch (manual run [48401981351](https://github.com/ConnollyCreates/songcheckpoints/actions/runs/48401981351)), both producing artifact `SongCheckpoints-unsigned-ipa`.
 
 - Local logic tests: `swift test --package-path Packages/CheckpointCore`.
 - `.github/workflows/build.yml` (`Build`) runs on push, pull request, and manual dispatch; both jobs use `macos-latest`.
@@ -33,3 +33,4 @@ These commands come from the workflow. A successful iOS build was confirmed in R
 - Only pushes to `v1-test-harness` publish (delete and recreate) the public `test-build` release; task branches and PRs just build and upload artifacts (see build.md). Use `[skip ci]` only for docs-only commits.
 - To run CI manually: `gh workflow run build.yml --repo ConnollyCreates/songcheckpoints --ref <branch>`, find that commit's manual run with `gh run list --repo ConnollyCreates/songcheckpoints --branch <branch> --event workflow_dispatch`, then `gh run watch <run-id> --repo ConnollyCreates/songcheckpoints --exit-status` in the same agent run; manual dispatch does not execute the push-only release step.
 - Retrieve a successful build with `gh run download <run-id> --repo ConnollyCreates/songcheckpoints --name SongCheckpoints-unsigned-ipa` (verified in ROM-2).
+- If `gh` is missing in an agent run, a copy installed during ROM-1 may still be at `/tmp/rom-1-gh/bin` (use `PATH="$PATH:/tmp/rom-1-gh/bin" gh ...`); `/tmp` is cleared when WSL restarts.
