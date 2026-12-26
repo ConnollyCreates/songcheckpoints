@@ -46,6 +46,7 @@ struct CheckpointEditorView: View {
 
                 Section("Label (optional)") {
                     TextField("e.g. Drop, Chorus, Verse 2", text: $checkpoint.label)
+                        .accessibilityIdentifier("checkpointLabel")
                 }
 
                 Section {

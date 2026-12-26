@@ -5,479 +5,514 @@ import AVFoundation
 import UIKit
 import CheckpointCore
 
-/// Where a Next / Previous request came from. Logged on every jump so the car test shows which path works.
 enum TriggerSource: String {
-    case remoteCommand = "our wheel/remote handler (A)"
-    case systemDetected = "system skip, detected (B)"
+    case remoteCommand = "remote"
+    case systemDetected = "Music queue"
     case siri = "Siri / Shortcut"
-    case app = "in-app button"
+    case app = "screen"
 }
 
-/// Owns playback through Apple's application queue player (plays Library songs, no paid MusicKit service needed),
-/// turns button presses into checkpoint jumps, and records what happened for the test log.
+/// Both engines use the same stored cues, jump policy and command path.
+/// The direct player owns Now Playing. Apple's library player owns its queue.
 @MainActor
 final class PlayerService: ObservableObject {
     static let shared = PlayerService()
 
-    let player: MPMusicPlayerApplicationController = MPMusicPlayerController.applicationQueuePlayer
-
-    @Published private(set) var session: [MPMediaItem] = []
+    @Published private(set) var session: [PlaybackSong] = []
     @Published private(set) var sessionIndex = 0
     @Published private(set) var currentTrack: TrackRecord?
     @Published private(set) var checkpointRecords: [CheckpointRecord] = []
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
     @Published private(set) var isPlaying = false
-    @Published private(set) var lastAction = "Nothing yet"
+    @Published private(set) var isLoading = false
+    @Published private(set) var isDirect = false
+    @Published private(set) var lastAction = "Pick a song"
+    @Published private(set) var problem: String?
+    @Published private(set) var queueHint: String?
     @Published private(set) var activeMode: TriggerMode = .both
+    @Published private(set) var remoteCount = 0
+    @Published private(set) var lastTrigger: String?
+    @Published private(set) var output = "iPhone"
 
-    var currentItem: MPMediaItem? {
-        session.indices.contains(sessionIndex) ? session[sessionIndex] : nil
-    }
-
-    /// Always read fresh from the database so edits apply to the very next press.
-    var checkpointTimes: [Double] {
-        (currentTrack?.checkpoints ?? []).map { $0.time }
-    }
-
+    let direct = AVPlayer()
+    let remote = RemoteControls()
+    private var music: MusicQueue?
     private let diag = DiagnosticsLog.shared
     private var started = false
-    private var detector = SkipDetector()
-    private var predictor = PressPredictor()
     private var timers: [Timer] = []
     private var observers: [NSObjectProtocol] = []
-    private var remoteTargets: [(command: MPRemoteCommand, token: Any)] = []
-    private var queueLength = 0
-    private var loadGeneration = 0
-    private var finishedGeneration = -1
-    private var lastLoadUsedStoreIDs = false
-    /// True between replacing the queue and starting playback; detection is paused so a slow load isn't read as a button press.
-    private var isLoading = false
-    private var lastHeartbeatWallClock: Date?
-
-    private init() {}
-
+    private var predictor = PressPredictor()
+    private var seekID = 0
+    private var pendingSeek: Double?
+    private var wantsPlay = false
+    private var finished = false
+    private var directStart = 0.0
+    private var activated = false
+    private var resumeOnEnd = false
+    private var lastHeartbeat: Date?
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     private var policy: JumpPolicy { JumpPolicy(skipInterval: AppSettings.skipInterval) }
     private var knownDuration: Double? { duration > 0 ? duration : nil }
+    private init() {}
 
-    // MARK: - Lifecycle
+    var currentSong: PlaybackSong? {
+        session.indices.contains(sessionIndex) ? session[sessionIndex] : nil
+    }
+    var checkpointTimes: [Double] { checkpointRecords.map(\.time) }
+    var engineLabel: String { isDirect ? "Direct audio" : "Apple Music · \(activeMode.rawValue)" }
+    var canControl: Bool { currentSong != nil && !isLoading && problem == nil }
 
     func ensureStarted() {
         guard !started else { return }
         started = true
-        player.repeatMode = MPMusicRepeatMode.none
-        player.shuffleMode = MPMusicShuffleMode.off
-        player.beginGeneratingPlaybackNotifications()
+        AppSettings.register()
+        activeMode = AppSettings.triggerMode
+        direct.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+        direct.actionAtItemEnd = .pause
         observeNotifications()
-        startTimers()
+        refreshOutput()
+        let poll = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        let pulse = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.heartbeat() }
+        }
+        for timer in [poll, pulse] { RunLoop.main.add(timer, forMode: .common) }
+        timers = [poll, pulse]
         diag.log("APP", "Launched. iOS \(UIDevice.current.systemVersion), \(DeviceInfo.model), library access \(LibraryAccess.statusLabel)")
-        applyTriggerMode(reloadSong: false)
     }
 
-    /// Re-reads settings, swaps handlers, and optionally reloads the current song so a new mode takes effect.
     func applyTriggerMode(reloadSong: Bool) {
-        let mode = AppSettings.triggerMode
-        activeMode = mode
-        removeRemoteTargets()
-        if mode.usesRemoteHandlers { registerRemoteTargets() }
-        configureAudioSession()
-        let copies = mode.usesClones ? AppSettings.cloneCount : 1
-        diag.log("MODE", "\(mode.title). Queue copies per song: \(copies). Audio session activation: \(AppSettings.activateAudioSession ? "on" : "off")")
-        if reloadSong, currentItem != nil {
-            loadCurrentSong(startAt: currentPositionForDecision())
+        activeMode = AppSettings.triggerMode
+        diag.log("MODE", "Music \(activeMode.title). Session activation \(AppSettings.activateAudioSession)")
+        if reloadSong, !isDirect, currentSong != nil {
+            load(at: currentPosition(), play: isLoading ? wantsPlay : isPlaying, forceMusic: true)
         }
     }
 
-    // MARK: - Session
+    func playDemo() { play(songs: [.demo]) }
 
-    func play(items: [MPMediaItem], startAt index: Int = 0) {
-        guard !items.isEmpty else { return }
-        session = items
-        sessionIndex = min(max(index, 0), items.count - 1)
-        diag.log("QUEUE", "New session: \(items.count) song(s), starting at #\(sessionIndex + 1)")
-        loadCurrentSong(startAt: 0)
+    func play(songs: [PlaybackSong], startAt index: Int = 0) {
+        guard songs.indices.contains(index) else { return }
+        ensureStarted()
+        session = songs
+        sessionIndex = index
+        remoteCount = 0
+        lastTrigger = nil
+        load(at: 0, play: true)
     }
 
-    func togglePlayPause() {
-        if player.playbackState == .playing {
-            player.pause()
-        } else if currentItem != nil {
-            if player.indexOfNowPlayingItem == NSNotFound {
-                loadCurrentSong(startAt: 0)
-            } else {
-                player.play()
+    func stopSession() {
+        unload()
+        session = []
+        sessionIndex = 0
+        currentTrack = nil
+        checkpointRecords = []
+        position = 0
+        duration = 0
+        lastAction = "Stopped"
+        diag.log("QUEUE", "Session closed")
+    }
+
+    private func unload() {
+        remote.remove()
+        seekID += 1
+        pendingSeek = nil
+        predictor.reset()
+        if isDirect {
+            direct.pause()
+            direct.replaceCurrentItem(with: nil)
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        } else if music != nil {
+            music?.stop()
+        }
+        releaseSession()
+        resumeOnEnd = false
+        isDirect = false
+        isLoading = false
+        isPlaying = false
+        wantsPlay = false
+        finished = false
+        problem = nil
+        queueHint = nil
+    }
+
+    func retry() { load(at: position, play: true) }
+
+    private func load(at time: Double, play: Bool, forceMusic: Bool = false) {
+        guard let song = currentSong else { return }
+        unload()
+        currentTrack = CheckpointStore.ensureTrack(for: song)
+        reloadCheckpoints()
+        duration = currentTrack?.duration ?? 0
+        position = time
+        wantsPlay = play
+        isLoading = true
+        lastAction = "Loading…"
+        if !forceMusic, let url = song.directURL {
+            isDirect = true
+            guard !play || activateSession() else { return }
+            directStart = now
+            let item = AVPlayerItem(url: url)
+            direct.replaceCurrentItem(with: item)
+            if time > 0 { seek(to: time) }
+            if play { direct.play() }
+            updateNowPlaying()
+        } else if let item = song.media {
+            guard LibraryAccess.status == .authorized else {
+                fail("Allow Media & Apple Music in Settings, or choose the wheel test.")
+                return
             }
+            if AppSettings.activateAudioSession, !activateSession() { return }
+            if music == nil {
+                music = MusicQueue()
+                music?.onChange = { [weak self] in self?.tick() }
+            }
+            let copies = activeMode.usesClones ? AppSettings.cloneCount : 1
+            music?.load(item, copies: copies, at: time, play: play)
+        } else {
+            fail("The audio file is missing. Choose it again in Library.")
+            return
         }
+        if isDirect || activeMode.usesRemoteHandlers {
+            remote.install(direct: isDirect) { [weak self] command in self?.handle(command) }
+        }
+        refreshOutput()
+        diag.log("QUEUE", "\(engineLabel), song \(sessionIndex + 1)/\(session.count), \(checkpointRecords.count) cues, \(output)")
+    }
+
+    private func handle(_ command: PlaybackCommand) {
+        guard currentSong != nil else { return }
+        diag.log("REMOTE", "\(command) handler fired · \(engineLabel)")
+        switch command {
+        case .next: nextCheckpoint(source: .remoteCommand)
+        case .previous: previousCheckpoint(source: .remoteCommand)
+        case .play: setPlaying(true)
+        case .pause, .stop: setPlaying(false)
+        case .toggle: togglePlayPause()
+        case .scrub(let time): scrub(to: time)
+        }
+    }
+
+    func togglePlayPause() { setPlaying(isLoading ? !wantsPlay : !isPlaying) }
+
+    private func setPlaying(_ play: Bool) {
+        guard currentSong != nil else { return }
+        resumeOnEnd = false
+        if play && (problem != nil || finished) {
+            load(at: finished ? 0 : position, play: true)
+            return
+        }
+        wantsPlay = play
+        if isDirect {
+            if play {
+                guard activateSession() else { return }
+                direct.play()
+            } else {
+                direct.pause()
+                isPlaying = false
+            }
+            updateNowPlaying()
+        } else {
+            music?.setPlaying(play)
+        }
+        diag.log("PLAYER", "\(play ? "Play" : "Pause") at \(fmt(position))")
     }
 
     func skipSong(by delta: Int) {
-        advanceSong(by: delta, reason: "in-app song button")
+        advance(by: delta, play: true)
     }
 
-    // MARK: - Checkpoint actions
-
-    func nextCheckpoint(source: TriggerSource) {
-        performNext(from: currentPositionForDecision(), source: source)
+    private func advance(by delta: Int, play: Bool) {
+        let target = sessionIndex + delta
+        if session.indices.contains(target) {
+            sessionIndex = target
+            load(at: 0, play: play)
+        } else if delta < 0 || currentSong?.isDemo == true {
+            // Only the bundled wheel test repeats, so a long lock test can run
+            // without a second recording. Playback of user's songs ends normally.
+            seek(to: 0)
+            if play { setPlaying(true) }
+            lastAction = "Back to the start"
+        } else {
+            setPlaying(false)
+            if !isDirect { music?.stop() }
+            finished = true
+            isPlaying = false
+            lastAction = "End of queue · Play to restart"
+            updateNowPlaying()
+            diag.log("QUEUE", "End of session")
+        }
     }
 
-    func previousCheckpoint(source: TriggerSource) {
-        performPrevious(from: currentPositionForDecision(), source: source)
-    }
+    // MARK: Checkpoints
 
     @discardableResult
     func dropCheckpoint(source: TriggerSource) -> CheckpointRecord? {
-        guard let item = currentItem else {
-            diag.log("EDIT", "Drop ignored: nothing loaded")
-            return nil
+        guard canControl, let track = currentTrack else { return nil }
+        let time = CheckpointMath.dropTime(at: currentPosition(), reactionOffset: AppSettings.reactionOffset,
+                                           duration: knownDuration)
+        if let existing = checkpointRecords.first(where: { abs($0.time - time) < JumpEngine.duplicateTolerance }) {
+            lastAction = "Already marked at \(fmt(existing.time))"
+            return existing
         }
-        let track = currentTrack ?? CheckpointStore.ensureTrack(for: item)
-        currentTrack = track
-        let time = CheckpointMath.dropTime(
-            at: currentPositionForDecision(),
-            reactionOffset: AppSettings.reactionOffset,
-            duration: knownDuration
-        )
         let checkpoint = CheckpointStore.addCheckpoint(time: time, to: track)
         reloadCheckpoints()
-        lastAction = "Dropped checkpoint at \(fmt(time))"
-        diag.log("EDIT", "Dropped checkpoint at \(fmt(time)) via \(source.rawValue)")
+        lastAction = "Checkpoint saved at \(fmt(time))"
+        diag.log("EDIT", "Dropped \(fmt(time)) via \(source.rawValue)")
         return checkpoint
-    }
-
-    /// Plays from slightly before `time` so you can hear whether a checkpoint lands on the beat.
-    func preview(at time: Double, leadIn: Double = 2) {
-        guard currentItem != nil else { return }
-        seek(to: max(0, time - leadIn))
-        if player.playbackState != .playing { player.play() }
     }
 
     func reloadCheckpoints() {
         checkpointRecords = currentTrack?.sortedCheckpoints ?? []
     }
 
-    // MARK: - Jump logic
-
-    private func performNext(from reported: Double, source: TriggerSource, count: Int = 1) {
-        guard currentItem != nil else {
-            diag.log("JUMP", "NEXT via \(source.rawValue) ignored: nothing loaded")
-            return
-        }
-        let time = now
-        let effective = predictor.effectivePosition(reported: reported, now: time)
-        let action = JumpEngine.next(from: effective, checkpoints: checkpointTimes, duration: knownDuration, policy: policy, count: count)
-        let summary = "NEXT via \(source.rawValue): \(fmt(effective)) → \(describe(action))"
-        diag.log("JUMP", summary)
-        lastAction = summary
-        apply(action, at: time)
+    func restoreDemoCues() {
+        guard let currentTrack, currentSong?.isDemo == true else { return }
+        CheckpointStore.seedDemo(on: currentTrack)
+        reloadCheckpoints()
+        lastAction = "Restored test cues"
     }
 
-    private func performPrevious(from reported: Double, source: TriggerSource, count: Int = 1) {
-        guard currentItem != nil else {
-            diag.log("JUMP", "PREVIOUS via \(source.rawValue) ignored: nothing loaded")
-            return
-        }
-        let time = now
-        let effective = predictor.effectivePosition(reported: reported, now: time)
-        let action = JumpEngine.previous(from: effective, checkpoints: checkpointTimes, policy: policy, count: count)
-        let summary = "PREVIOUS via \(source.rawValue): \(fmt(effective)) → \(describe(action))"
-        diag.log("JUMP", summary)
-        lastAction = summary
-        apply(action, at: time)
+    func preview(at time: Double, leadIn: Double = 2) {
+        guard canControl else { return }
+        seek(to: max(0, time - leadIn))
+        setPlaying(true)
     }
 
-    private func apply(_ action: JumpAction, at time: Double) {
+    func scrub(to target: Double) {
+        guard canControl, target.isFinite else { return }
+        seek(to: CheckpointMath.clamp(target, duration: knownDuration))
+        lastAction = "Moved to \(fmt(position))"
+    }
+
+    func nextCheckpoint(source: TriggerSource) { jump(forward: true, source: source) }
+    func previousCheckpoint(source: TriggerSource) { jump(forward: false, source: source) }
+
+    private func jump(forward: Bool, source: TriggerSource, from: Double? = nil, count: Int = 1) {
+        guard canControl else {
+            diag.log("JUMP", "\(source.rawValue) ignored while no song is ready")
+            return
+        }
+        let effective = predictor.effectivePosition(reported: from ?? currentPosition(), now: now)
+        let action = forward
+            ? JumpEngine.next(from: effective, checkpoints: checkpointTimes, duration: knownDuration,
+                              policy: policy, count: count)
+            : JumpEngine.previous(from: effective, checkpoints: checkpointTimes, policy: policy, count: count)
+        let direction = forward ? "Next" : "Previous"
+        let description: String
+        switch action {
+        case .seek(let target): description = fmt(target)
+        case .nextSong: description = currentSong?.isDemo == true ? "Start" : "Next song"
+        case .previousSong: description = sessionIndex == 0 ? "Start" : "Previous song"
+        }
+        let summary = "\(direction)\(count > 1 ? " ×\(count)" : "") → \(description) · \(source.rawValue)"
+        diag.log("JUMP", "\(fmt(effective)) · \(summary)")
+        lastAction = summary
+        if source == .remoteCommand || source == .systemDetected {
+            remoteCount += count
+            lastTrigger = summary
+        }
         switch action {
         case .seek(let target):
-            predictor.recordJump(to: target, at: time)
-            seek(to: target)
-        case .nextSong:
-            advanceSong(by: 1, reason: "past the last checkpoint")
-        case .previousSong:
-            advanceSong(by: -1, reason: "previous at song start")
+            seek(to: target, resumeMusic: source == .systemDetected && wantsPlay)
+        case .nextSong: advance(by: 1, play: wantsPlay || isPlaying)
+        case .previousSong: advance(by: -1, play: wantsPlay || isPlaying)
         }
     }
 
-    private func seek(to target: Double) {
-        let index = player.indexOfNowPlayingItem
-        if index == NSNotFound {
-            // iOS ended our queue (e.g. it skipped past a one-song queue). Reload at the target.
-            diag.log("JUMP", "Queue had ended; reloading song at \(fmt(target))")
-            loadCurrentSong(startAt: target)
-            return
-        }
-        if queueLength > 1, queueLength - index <= 3 {
-            diag.log("JUMP", "Running out of queued copies; reloading at \(fmt(target))")
-            loadCurrentSong(startAt: target)
-            return
-        }
-        detector.noteSeek(at: now)
-        player.currentPlaybackTime = target
+    private func currentPosition() -> Double {
+        if let pendingSeek { return pendingSeek }
+        let time = isDirect ? direct.currentTime().seconds : music?.position ?? position
+        return time.isFinite && time >= 0 ? time : position
     }
 
-    private func advanceSong(by delta: Int, reason: String) {
-        let newIndex = sessionIndex + delta
-        guard session.indices.contains(newIndex) else {
-            if delta < 0 {
-                seek(to: 0)
-            } else {
-                noteAppAction()
-                player.stop()
-                diag.log("QUEUE", "End of session (\(reason)). Stopped.")
+    private func seek(to target: Double, resumeMusic: Bool = false) {
+        guard currentSong != nil, target.isFinite else { return }
+        let time = CheckpointMath.clamp(target, duration: knownDuration)
+        if finished && !isDirect { load(at: time, play: false); return }
+        finished = false
+        predictor.recordJump(to: time, at: now)
+        position = time
+        if isDirect {
+            seekID += 1
+            let ticket = seekID
+            pendingSeek = time
+            direct.seek(to: CMTime(seconds: time, preferredTimescale: 600),
+                        toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] completed in
+                Task { @MainActor in
+                    guard let self, self.seekID == ticket else { return }
+                    self.pendingSeek = nil
+                    if !completed { self.predictor.reset() }
+                    self.tick()
+                    self.updateNowPlaying()
+                }
             }
-            return
-        }
-        sessionIndex = newIndex
-        diag.log("QUEUE", "\(delta > 0 ? "Next" : "Previous") song (\(reason))")
-        loadCurrentSong(startAt: 0)
-    }
-
-    private func currentPositionForDecision() -> Double {
-        let raw = player.currentPlaybackTime
-        return raw.isFinite ? raw : position
-    }
-
-    private func noteAppAction() {
-        detector.noteAppAction(at: now)
-    }
-
-    // MARK: - Queue loading
-
-    private func loadCurrentSong(startAt startTime: Double, useStoreIDs: Bool = false) {
-        guard let item = currentItem else { return }
-        loadGeneration += 1
-        let generation = loadGeneration
-        let copies = activeMode.usesClones ? AppSettings.cloneCount : 1
-
-        isLoading = true
-        noteAppAction()
-        detector.reset()
-        predictor.reset()
-
-        if useStoreIDs {
-            player.setQueue(with: Array(repeating: item.playbackStoreID, count: copies))
+            updateNowPlaying()
         } else {
-            player.setQueue(with: MPMediaItemCollection(items: Array(repeating: item, count: copies)))
-        }
-        lastLoadUsedStoreIDs = useStoreIDs
-        queueLength = copies
-        duration = item.playbackDuration
-        currentTrack = CheckpointStore.ensureTrack(for: item)
-        reloadCheckpoints()
-
-        diag.log("QUEUE", "Loading \"\(item.title ?? "Unknown")\" ×\(copies)\(useStoreIDs ? " (store IDs)" : ""), start \(fmt(startTime)), \(checkpointRecords.count) checkpoint(s)")
-
-        player.prepareToPlay { [weak self] error in
-            let message = error?.localizedDescription
-            let service = self
-            Task { @MainActor in
-                service?.finishLoad(generation: generation, startTime: startTime, note: message.map { "prepareToPlay error: \($0)" })
-            }
-        }
-        // prepareToPlay sometimes never calls back; don't let that strand playback.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            MainActor.assumeIsolated {
-                self?.finishLoad(generation: generation, startTime: startTime, note: "prepareToPlay timed out after 3s")
-            }
+            music?.seek(to: time, play: isPlaying || resumeMusic)
         }
     }
 
-    private func finishLoad(generation: Int, startTime: Double, note: String?) {
-        guard generation == loadGeneration, finishedGeneration < generation else { return }
-        finishedGeneration = generation
-        isLoading = false
-        detector.reset()
-        if let note { diag.log("QUEUE", note) }
-        noteAppAction()
-        if startTime > 0.5 { player.currentPlaybackTime = startTime }
-        player.play()
-        if queueLength > 1 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                MainActor.assumeIsolated { self?.verifyQueue(generation: generation) }
-            }
-        }
-    }
-
-    /// Checks that iOS really kept all the copies (some versions may collapse duplicates).
-    private func verifyQueue(generation: Int) {
-        guard generation == loadGeneration else { return }
-        let expected = queueLength
-        player.perform(queueTransaction: { _ in }, completionHandler: { [weak self] queue, error in
-            let count = queue.items.count
-            let message = error?.localizedDescription
-            let service = self
-            Task { @MainActor in
-                service?.queueVerified(generation: generation, expected: expected, count: count, error: message)
-            }
-        })
-    }
-
-    private func queueVerified(generation: Int, expected: Int, count: Int, error: String?) {
-        guard generation == loadGeneration else { return }
-        if let error {
-            diag.log("QUEUE", "Queue check failed: \(error)")
-            return
-        }
-        diag.log("QUEUE", "iOS reports \(count) queued entr\(count == 1 ? "y" : "ies") (asked for \(expected))")
-        guard count < expected else { return }
-        queueLength = max(1, count)
-        if count <= 1, !lastLoadUsedStoreIDs, let item = currentItem, LibraryAccess.isUsableStoreID(item.playbackStoreID) {
-            diag.log("QUEUE", "Copies were collapsed; retrying with Apple Music store IDs")
-            loadCurrentSong(startAt: currentPositionForDecision(), useStoreIDs: true)
-        } else if count <= 1 {
-            diag.log("QUEUE", "⚠️ This iPhone won't queue duplicate copies, so mode B can't work here")
-        }
-    }
-
-    // MARK: - Polling & detection
-
-    private func startTimers() {
-        let poll = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        let heartbeat = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.heartbeat() }
-        }
-        RunLoop.main.add(poll, forMode: .common)
-        RunLoop.main.add(heartbeat, forMode: .common)
-        timers = [poll, heartbeat]
-    }
+    // MARK: State observation
 
     private func tick() {
-        let index = player.indexOfNowPlayingItem
-        let entry: Int? = index == NSNotFound ? nil : index
-        let raw = player.currentPlaybackTime
-        let reported: Double? = raw.isFinite ? raw : nil
+        guard currentSong != nil, !finished, problem == nil else { return }
+        if isDirect { tickDirect() } else { tickMusic() }
+    }
 
-        position = reported ?? 0
-        isPlaying = player.playbackState == .playing
-        if let item = currentItem, item.playbackDuration > 0 { duration = item.playbackDuration }
-
-        guard !session.isEmpty, !isLoading else { return }
-        let sample = PlayerSample(time: now, entryIndex: entry, position: reported, duration: knownDuration)
-        guard let event = detector.ingest(sample) else { return }
-
-        switch event {
-        case .systemNext(let from, let count):
-            diag.log("DETECT", "System skip NEXT at \(fmt(from)) (iOS handled the button) → now entry \(entry.map(String.init) ?? "none")")
-            performNext(from: from, source: .systemDetected, count: count)
-        case .systemPrevious(let from, let count):
-            diag.log("DETECT", "System PREVIOUS/restart from \(fmt(from)) (iOS handled the button)")
-            performPrevious(from: from, source: .systemDetected, count: count)
-        case .naturalEnd:
-            diag.log("DETECT", "Song ended naturally")
-            advanceSong(by: 1, reason: "song ended")
+    private func tickDirect() {
+        guard let item = direct.currentItem else { return }
+        if item.status == .failed || (isLoading && now - directStart > 12) {
+            diag.log("AUDIO", "Direct player failed: \(item.error?.localizedDescription ?? "timeout")")
+            if currentSong?.media != nil {
+                load(at: position, play: wantsPlay, forceMusic: true)
+            } else {
+                fail("Audio couldn’t start. Check your output or choose another file.")
+            }
+            return
         }
+        guard item.status == .readyToPlay else { return }
+        let seconds = item.duration.seconds
+        if seconds.isFinite, seconds > 0, seconds != duration {
+            duration = seconds
+            currentTrack?.duration = seconds
+            CheckpointStore.save()
+        }
+        let ready = isLoading
+        if ready {
+            isLoading = false
+            lastAction = currentSong?.isDemo == true ? "Press Next for the drums at 0:16" : "Ready"
+        }
+        let playing = direct.timeControlStatus == .playing
+        let changed = playing != isPlaying
+        if changed { isPlaying = playing }
+        let time = currentPosition()
+        if time != position { position = time }
+        if ready || changed { updateNowPlaying() }
+    }
+
+    private func tickMusic() {
+        guard let music else { return }
+        if let error = music.error { fail(error); return }
+        if let hint = music.warning, queueHint != hint { queueHint = hint }
+        if music.loading {
+            if !isLoading { isLoading = true }
+            return
+        }
+        if isLoading {
+            isLoading = false
+            lastAction = "Apple Music · Try Next with the screen on"
+        }
+        if let seconds = currentSong?.duration, seconds > 0, duration != seconds {
+            duration = seconds
+            currentTrack?.duration = seconds
+            CheckpointStore.save()
+        }
+
+        // The system may already have stopped the current copy. Keep the last
+        // play state until we have interpreted the transition.
+        if let event = music.detect(duration: knownDuration) {
+            switch event {
+            case .systemNext(let from, let count):
+                diag.log("DETECT", "System skip NEXT ×\(count) from \(fmt(from))")
+                jump(forward: true, source: .systemDetected, from: from, count: count)
+            case .systemPrevious(let from, let count):
+                diag.log("DETECT", "System PREVIOUS ×\(count) from \(fmt(from))")
+                jump(forward: false, source: .systemDetected, from: from, count: count)
+            case .naturalEnd:
+                diag.log("DETECT", "Song ended naturally")
+                advance(by: 1, play: true)
+            }
+            return
+        }
+        if let t = music.position, t != position { position = t }
+        if music.playing != isPlaying {
+            isPlaying = music.playing
+            wantsPlay = isPlaying
+        }
+    }
+
+    private func fail(_ message: String) {
+        problem = message
+        diag.log("ERROR", message)
+        wantsPlay = false
+        isPlaying = false
+        isLoading = false
+        if isDirect { direct.pause() } else { music?.stop() }
+        updateNowPlaying()
     }
 
     private func heartbeat() {
-        let wallClock = Date()
-        if let last = lastHeartbeatWallClock, wallClock.timeIntervalSince(last) > 15 {
-            diag.log("HEART", "⚠️ No heartbeat for \(Int(wallClock.timeIntervalSince(last)))s: the app was suspended")
+        guard currentSong != nil, !finished else { lastHeartbeat = nil; return }
+        let date = Date()
+        if let lastHeartbeat, date.timeIntervalSince(lastHeartbeat) > 15 {
+            diag.log("HEART", "⚠️ No heartbeat for \(Int(date.timeIntervalSince(lastHeartbeat)))s. Possible suspension.")
         }
-        lastHeartbeatWallClock = wallClock
-        let remaining = UIApplication.shared.backgroundTimeRemaining
-        let remainingText = remaining > 100_000 ? "unlimited" : "\(Int(remaining))s"
-        let index = player.indexOfNowPlayingItem
-        diag.log("HEART", "pos \(fmt(position)) entry \(index == NSNotFound ? "none" : String(index)) \(stateName(player.playbackState)) bgTime \(remainingText)")
+        lastHeartbeat = date
+        let entry = isDirect ? "direct" : music?.index.map(String.init) ?? "none"
+        diag.log("HEART", "\(engineLabel) · pos \(fmt(position)), entry \(entry), \(isPlaying ? "playing" : "paused"), \(output)")
     }
 
-    // MARK: - Remote commands (mode A)
+    private func fmt(_ seconds: Double) -> String { TimeFormat.string(seconds) }
 
-    private func registerRemoteTargets() {
-        UIApplication.shared.beginReceivingRemoteControlEvents()
-        let center = MPRemoteCommandCenter.shared()
+    // MARK: Audio ownership and lifecycle
 
-        addTarget(center.nextTrackCommand, name: "nextTrack") { [weak self] _ in
-            self?.nextCheckpoint(source: .remoteCommand)
-            return .success
-        }
-        addTarget(center.previousTrackCommand, name: "previousTrack") { [weak self] _ in
-            self?.previousCheckpoint(source: .remoteCommand)
-            return .success
-        }
-        addTarget(center.seekForwardCommand, name: "seekForward") { [weak self] event in
-            if let seek = event as? MPSeekCommandEvent, seek.type == .beginSeeking {
-                self?.nextCheckpoint(source: .remoteCommand)
-            }
-            return .success
-        }
-        addTarget(center.seekBackwardCommand, name: "seekBackward") { [weak self] event in
-            if let seek = event as? MPSeekCommandEvent, seek.type == .beginSeeking {
-                self?.previousCheckpoint(source: .remoteCommand)
-            }
-            return .success
-        }
-        addTarget(center.playCommand, name: "play") { [weak self] _ in
-            self?.player.play()
-            return .success
-        }
-        addTarget(center.pauseCommand, name: "pause") { [weak self] _ in
-            self?.player.pause()
-            return .success
-        }
-        addTarget(center.togglePlayPauseCommand, name: "togglePlayPause") { [weak self] _ in
-            self?.togglePlayPause()
-            return .success
-        }
-    }
-
-    private func addTarget(
-        _ command: MPRemoteCommand,
-        name: String,
-        handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
-    ) {
-        command.isEnabled = true
-        let token = command.addTarget { event in
-            MainActor.assumeIsolated {
-                DiagnosticsLog.shared.log("REMOTE", "✅ \(name) handler fired (our code received the button)")
-                return handler(event)
-            }
-        }
-        remoteTargets.append((command: command, token: token))
-    }
-
-    private func removeRemoteTargets() {
-        for target in remoteTargets {
-            target.command.removeTarget(target.token)
-        }
-        remoteTargets.removeAll()
-    }
-
-    private func configureAudioSession() {
-        guard AppSettings.activateAudioSession else { return }
+    private func activateSession() -> Bool {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default)
             try session.setActive(true)
-            diag.log("AUDIO", "Audio session active (.playback)")
+            activated = true
+            return true
         } catch {
-            diag.log("AUDIO", "Audio session error: \(error.localizedDescription)")
+            fail("Audio output is unavailable. \(error.localizedDescription)")
+            return false
         }
     }
 
-    // MARK: - Notifications
+    private func releaseSession() {
+        guard activated else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        } catch { diag.log("AUDIO", "Could not release session: \(error.localizedDescription)") }
+        activated = false
+    }
+
+    private func updateNowPlaying() {
+        guard isDirect, let song = currentSong else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: song.title,
+            MPMediaItemPropertyArtist: song.artist,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && wantsPlay ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
+        ]
+        if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        // Deliberately omit song queue position. On a one-song session Next
+        // and Previous still have useful targets inside the recording.
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func refreshOutput() {
+        let routes = AVAudioSession.sharedInstance().currentRoute.outputs
+        output = routes.map { output in
+            switch output.portType {
+            case .builtInSpeaker: return "iPhone speaker"
+            case .bluetoothA2DP, .bluetoothHFP, .bluetoothLE: return "Bluetooth"
+            case .carAudio: return "Car audio"
+            case .headphones: return "Headphones"
+            case .airPlay: return "AirPlay"
+            default: return output.portType.rawValue
+            }
+        }.joined(separator: ", ")
+        if output.isEmpty { output = "No output" }
+    }
 
     private func observeNotifications() {
         let center = NotificationCenter.default
-
-        observers.append(center.addObserver(forName: .MPMusicPlayerControllerNowPlayingItemDidChange, object: player, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let index = self.player.indexOfNowPlayingItem
-                self.diag.log("PLAYER", "Now-playing entry changed → \(index == NSNotFound ? "none" : String(index))")
-                self.tick()
-            }
-        })
-
-        observers.append(center.addObserver(forName: .MPMusicPlayerControllerPlaybackStateDidChange, object: player, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.diag.log("PLAYER", "Playback state → \(self.stateName(self.player.playbackState))")
-                self.tick()
-            }
-        })
-
         let lifecycle: [(Notification.Name, String)] = [
             (UIApplication.didEnterBackgroundNotification, "Entered background"),
             (UIApplication.willEnterForegroundNotification, "Returning to foreground"),
@@ -489,53 +524,55 @@ final class PlayerService: ObservableObject {
                 MainActor.assumeIsolated { DiagnosticsLog.shared.log("APP", text) }
             })
         }
-
-        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
-            let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            let type = rawType.flatMap(AVAudioSession.InterruptionType.init(rawValue:))
-            let text: String
-            switch type {
-            case .some(.began): text = "began (Siri, call, or another app)"
-            case .some(.ended): text = "ended"
-            default: text = "unknown"
-            }
-            MainActor.assumeIsolated { DiagnosticsLog.shared.log("AUDIO", "Interruption \(text)") }
-        })
-
-        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
-            let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
-            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-                .map { "\($0.portType.rawValue) \"\($0.portName)\"" }
-                .joined(separator: ", ")
+        observers.append(center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) {
+            [weak self] note in
             MainActor.assumeIsolated {
-                DiagnosticsLog.shared.log("AUDIO", "Route changed (reason \(rawReason)) → \(outputs.isEmpty ? "no output" : outputs)")
+                guard let self, self.isDirect, let item = note.object as? AVPlayerItem,
+                      self.direct.currentItem === item, self.pendingSeek == nil, !self.finished else { return }
+                self.diag.log("PLAYER", "Direct audio ended")
+                self.advance(by: 1, play: self.wantsPlay)
             }
         })
-    }
-
-    // MARK: - Formatting
-
-    private func fmt(_ seconds: Double) -> String {
-        TimeFormat.string(seconds)
-    }
-
-    private func describe(_ action: JumpAction) -> String {
-        switch action {
-        case .seek(let target): return "seek \(fmt(target))"
-        case .nextSong: return "next song"
-        case .previousSong: return "previous song"
-        }
-    }
-
-    func stateName(_ state: MPMusicPlaybackState) -> String {
-        switch state {
-        case .stopped: return "stopped"
-        case .playing: return "playing"
-        case .paused: return "paused"
-        case .interrupted: return "interrupted"
-        case .seekingForward: return "seekingForward"
-        case .seekingBackward: return "seekingBackward"
-        @unknown default: return "unknown"
-        }
+        observers.append(center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: nil, queue: .main) {
+            [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, self.isDirect, let item = note.object as? AVPlayerItem,
+                      self.direct.currentItem === item else { return }
+                self.fail("Playback stopped. Try this track again or import another file.")
+            }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) {
+            [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            MainActor.assumeIsolated {
+                guard let self, let raw, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                let began = type == .began
+                self.diag.log("AUDIO", began ? "Interruption began" : "Interruption ended")
+                guard self.isDirect else { return }
+                if began {
+                    self.resumeOnEnd = self.wantsPlay
+                    self.direct.pause()
+                    self.isPlaying = false
+                    self.updateNowPlaying()
+                } else {
+                    let resume = self.resumeOnEnd && AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+                    self.resumeOnEnd = false
+                    if resume { self.setPlaying(true) }
+                }
+            }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) {
+            [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshOutput()
+                self.diag.log("AUDIO", "Route changed (\(reason)) → \(self.output)")
+                if self.isDirect && reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                    self.setPlaying(false)
+                }
+            }
+        })
     }
 }

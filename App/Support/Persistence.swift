@@ -49,11 +49,17 @@ final class CheckpointRecord {
 
 @MainActor
 enum Persistence {
+    private(set) static var isTemporary = false
+    static let schema = Schema([TrackRecord.self, CheckpointRecord.self])
     static let container: ModelContainer = {
         do {
-            return try ModelContainer(for: TrackRecord.self, CheckpointRecord.self)
+            return try ModelContainer(for: schema)
         } catch {
-            fatalError("Could not open the checkpoint database: \(error)")
+            // Leave a damaged or temporarily inaccessible database untouched.
+            DiagnosticsLog.shared.log("DB", "Temporary session: \(error.localizedDescription)")
+            isTemporary = true
+            return try! ModelContainer(for: schema,
+                configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
         }
     }()
 
@@ -68,23 +74,40 @@ enum CheckpointStore {
         return (try? Persistence.context.fetch(descriptor))?.first
     }
 
-    static func ensureTrack(for item: MPMediaItem) -> TrackRecord {
-        let key = LibraryAccess.key(for: item)
+    static func ensureTrack(for song: PlaybackSong) -> TrackRecord {
+        let key = song.key
         if let existing = track(forKey: key) {
-            if existing.duration <= 0 { existing.duration = item.playbackDuration }
-            existing.libraryID = String(item.persistentID)
+            if song.duration > 0 { existing.duration = song.duration }
+            existing.libraryID = song.libraryID
+            existing.title = song.title
+            existing.artist = song.artist
+            if Persistence.context.hasChanges { save() }
             return existing
         }
         let track = TrackRecord(
             key: key,
-            libraryID: String(item.persistentID),
-            title: item.title ?? "Unknown Song",
-            artist: item.artist ?? "Unknown Artist",
-            duration: item.playbackDuration
+            libraryID: song.libraryID,
+            title: song.title,
+            artist: song.artist,
+            duration: song.duration
         )
         Persistence.context.insert(track)
+        if song.isDemo {
+            seedDemo(on: track)
+        }
         save()
         return track
+    }
+
+    static func seedDemo(on track: TrackRecord) {
+        guard track.key == PlaybackSong.demoKey else { return }
+        for (time, label) in PlaybackSong.demoCues {
+            if (track.checkpoints ?? []).contains(where: { abs($0.time - time) < 0.05 }) { continue }
+            let cue = CheckpointRecord(time: time, label: label)
+            Persistence.context.insert(cue)
+            cue.track = track
+        }
+        save()
     }
 
     @discardableResult
@@ -97,15 +120,19 @@ enum CheckpointStore {
     }
 
     static func delete(_ checkpoint: CheckpointRecord) {
+        checkpoint.track = nil
         Persistence.context.delete(checkpoint)
         save()
     }
 
-    static func save() {
+    @discardableResult
+    static func save() -> Bool {
         do {
             try Persistence.context.save()
+            return true
         } catch {
             DiagnosticsLog.shared.log("DB", "Save failed: \(error.localizedDescription)")
+            return false
         }
     }
 }

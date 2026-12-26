@@ -25,5 +25,12 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
+        .safeAreaInset(edge: .top) {
+            if Persistence.isTemporary {
+                Text("Storage unavailable. New checkpoints will last until the app closes.")
+                    .font(.caption.bold()).padding(8)
+                    .frame(maxWidth: .infinity).background(.orange.opacity(0.2))
+            }
+        }
     }
 }
