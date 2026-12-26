@@ -20,26 +20,34 @@ final class BrowserPlaybackTests: XCTestCase {
         browser.load(URLRequest(url: local))
         try await waitUntilLoaded(browser, url: local)
         let result = try await run(browser, """
-            const wait = async (condition) => {
-              for(let i=0;i<160;i++){
-                if(condition())return;
-                await new Promise(resolve=>setTimeout(resolve,100));
-              }
-              throw Error(document.getElementById('file-status').textContent+' / '+document.getElementById('status').textContent);
-            };
             const get = id => document.getElementById(id);
             const audio = document.querySelector('audio');
-            await wait(()=>!get('play').disabled && audio.readyState>0);
+            const wait = async (stage,condition,seconds=20) => {
+              const deadline=performance.now()+seconds*1000;
+              do {
+                if(condition())return;
+                await new Promise(resolve=>setTimeout(resolve,100));
+              } while(performance.now()<deadline);
+              throw Error(stage+' '+JSON.stringify({
+                ready:audio.readyState,paused:audio.paused,time:audio.currentTime,
+                network:audio.networkState,seeking:audio.seeking,error:audio.error?.code,
+                protocol:audio.currentSrc.split(':')[0],status:get('status').textContent,
+                files:get('file-status').textContent
+              }));
+            };
+            // Match an iPhone user's first tap. WebKit can defer loading
+            // metadata until Play, especially during a cold simulator boot.
+            await wait('wheel test controls',()=>!get('play').disabled,45);
             get('play').click();
-            await wait(()=>!audio.paused && audio.currentTime>0.05);
+            await wait('demo playback',()=>audio.readyState>0 && !audio.paused && audio.currentTime>0.05,75);
             const burst = () => ['next','next','previous','next'].forEach(id=>get(id).click());
             burst();
-            await wait(()=>!audio.seeking && audio.currentTime>32.05 && audio.currentTime<36);
+            await wait('playing burst',()=>!audio.seeking && audio.currentTime>32.05 && audio.currentTime<36);
             get('play').click();
             burst();
-            await wait(()=>audio.paused && !audio.seeking && Math.abs(audio.currentTime-64)<0.05);
+            await wait('paused burst',()=>audio.paused && !audio.seeking && Math.abs(audio.currentTime-64)<0.05);
             get('play').click();
-            await wait(()=>!audio.paused && audio.currentTime>64.1);
+            await wait('resume at 64s',()=>!audio.paused && audio.currentTime>64.1);
             get('play').click();
             const file = await (await fetch('SignalRun.m4a')).blob();
             const transfer = new DataTransfer();
@@ -47,22 +55,23 @@ final class BrowserPlaybackTests: XCTestCase {
             get('library').click();
             get('audio-files').files = transfer.files;
             get('audio-files').dispatchEvent(new Event('change'));
-            await wait(()=>get('title').textContent === 'iOS recording' && audio.readyState > 0);
+            await wait('imported recording',()=>get('title').textContent === 'iOS recording',40);
             get('play').click();
-            await wait(()=>!audio.paused && audio.currentTime > 0.05);
+            await wait('imported playback',()=>audio.readyState>0 && !audio.paused && audio.currentTime>0.05,40);
             get('play').click();
             const s=get('seek');
             s.value='21.3';s.dispatchEvent(new Event('change'));
-            await wait(()=>Math.abs(audio.currentTime-21.3)<0.05);
+            await wait('file scrub',()=>audio.paused && !audio.seeking && Math.abs(audio.currentTime-21.3)<0.05);
             get('drop').click();
             s.value='0';s.dispatchEvent(new Event('change'));
-            await wait(()=>audio.currentTime<0.05);
+            await wait('rewind',()=>!audio.seeking && audio.currentTime<0.05);
             get('next').click();
-            await wait(()=>Math.abs(audio.currentTime-21)<0.05);
+            await wait('jump to saved cue',()=>!audio.seeking && Math.abs(audio.currentTime-21)<0.05);
             window.beforeReload=true;
             return get('cues').textContent;
             """)
         XCTAssertTrue(result.contains("0:21.0"), result)
+        print("WEBKIT: played the demo, imported a recording and jumped to 21s")
         browser.reload()
         try await waitUntilLoaded(browser, url: local)
         let saved = try await run(browser, """
@@ -83,17 +92,30 @@ final class BrowserPlaybackTests: XCTestCase {
             return 'Recording missing after reload';
             """)
         XCTAssertTrue(saved.contains("0:21.0"), saved)
+        print("WEBKIT: replayed the imported file and found the cue after reload")
     }
 
     // The overload with two 'in:' labels has a default completion handler.
     // Pass an explicit one so Swift never picks the synchronous Void result.
     @MainActor
     private func run(_ browser: WKWebView, _ script: String) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            browser.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+        // Keep the stage and media state if WebKit turns a rejected Promise
+        // into a generic Swift error. A failed stage is always a test failure.
+        let wrapped = """
+            try { return await (async()=>{ \(script) })(); }
+            catch(error) { return 'WEBKIT_ERROR '+String(error); }
+            """
+        let value: String = try await withCheckedThrowingContinuation { continuation in
+            browser.callAsyncJavaScript(wrapped, arguments: [:], in: nil, in: .page) { result in
                 continuation.resume(with: result.map { $0 as? String ?? "Not a string" })
             }
         }
+        if value.hasPrefix("WEBKIT_ERROR ") {
+            print("WEBKIT: \(value)")
+            throw NSError(domain: "BrowserPlaybackTests", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: value])
+        }
+        return value
     }
 
     @MainActor

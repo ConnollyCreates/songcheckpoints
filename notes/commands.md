@@ -57,3 +57,4 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - SoundCloud can emit PLAY, PLAY_PROGRESS and SEEK on the first seek while isPaused() is still true. Check isPaused before updating transport state or registering native remote controls.
 - A paused SoundCloud seek can be the last event before the next command. Publish confirmed positions immediately and check the widget and MPNowPlayingInfoCenter clocks separately.
 - The live Safari test taps a 0:08 cue on NASA’s launch recording and requires the time label to advance beyond 0:09. The local bridge test reopens a new web view and verifies literal labels, deletion and shortcut routing.
+- On a cold iPhone 16e WebKit run, the demo startup exceeded a 16-second test window. Tap enabled Play before requiring metadata, then verify real progress. Include the stage and media state when a browser wait fails.
