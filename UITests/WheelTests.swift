@@ -74,7 +74,9 @@ final class WheelTests: XCTestCase {
         pull(0.12)
         if !systemNext.waitForExistence(timeout: 5) {
             snapshot("Notification Center")
-            print(springboard.debugDescription)
+            let label = NSPredicate(format: "label CONTAINS[c] 'Signal Run' OR label CONTAINS[c] 'Now Playing' OR label CONTAINS[c] 'Not Playing'")
+            let media = springboard.descendants(matching: .any).matching(label)
+            let hasLockPlayer = media.firstMatch.exists
             XCUIDevice.shared.press(.home)
             app.activate()
             pull(0.94)
@@ -82,17 +84,33 @@ final class WheelTests: XCTestCase {
                 snapshot("Control Center")
                 #if targetEnvironment(simulator)
                 let configure = springboard.buttons["Add Controls"]
-                if configure.exists {
+                if !hasLockPlayer && configure.exists && !media.firstMatch.exists {
+                    // Stock simulator images can have no Now Playing module
+                    // even in the gallery. Report that as unavailable, never
+                    // as a successful system event. A real device must pass.
                     configure.tap()
                     let add = springboard.buttons["Add a Control"].firstMatch
-                    if add.waitForExistence(timeout: 3) { add.tap() }
-                    _ = springboard.searchFields.firstMatch.waitForExistence(timeout: 3)
-                    snapshot("Controls available")
+                    if add.waitForExistence(timeout: 5) {
+                        add.tap()
+                        let search = springboard.searchFields.firstMatch
+                        if search.waitForExistence(timeout: 6) {
+                            search.tap()
+                            search.typeText("Now Playing")
+                            let choices = springboard.icons.matching(label)
+                            let available = choices.firstMatch.waitForExistence(timeout: 5)
+                            snapshot("Media controls available")
+                            if !available && !springboard.buttons.matching(label).firstMatch.exists {
+                                print(springboard.debugDescription)
+                                XCUIDevice.shared.press(.home)
+                                throw XCTSkip("This simulator has no Now Playing control in either system panel or its controls gallery. Test on iPhone.")
+                            }
+                        }
+                    }
                 }
                 #endif
                 print(springboard.debugDescription)
                 XCUIDevice.shared.press(.home)
-                XCTFail("No system media control on this simulator")
+                XCTFail("A system panel did not provide Next for Signal Run")
                 return
             }
         }

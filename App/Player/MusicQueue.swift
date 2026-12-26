@@ -9,6 +9,7 @@ final class MusicQueue {
     private let player = MPMusicPlayerController.applicationQueuePlayer
     private let log = DiagnosticsLog.shared
     private var detector = SkipDetector()
+    private var start = PlaybackStart()
     private var observers: [NSObjectProtocol] = []
     private var item: MPMediaItem?
     private var copies = 1
@@ -23,6 +24,10 @@ final class MusicQueue {
     var onChange: (() -> Void)?
 
     var playing: Bool { player.playbackState == .playing }
+    var canRetryCopies: Bool {
+        guard let item, warning != nil, !usingStoreIDs else { return false }
+        return LibraryAccess.isUsableStoreID(item.playbackStoreID)
+    }
     var position: Double? {
         let t = player.currentPlaybackTime
         return t.isFinite && t >= 0 ? t : nil
@@ -51,6 +56,7 @@ final class MusicQueue {
     }
 
     func load(_ song: MPMediaItem, copies: Int, at time: Double, play: Bool, storeIDs: Bool = false) {
+        start.cancel()
         generation += 1
         let ticket = generation
         self.copies = copies
@@ -95,12 +101,15 @@ final class MusicQueue {
                 self?.checkCopies(ticket)
             }
         }
-        monitorStart(ticket)
+        if wantsPlay { monitorStart(ticket) }
     }
 
     private func monitorStart(_ ticket: Int) {
+        let request = start.begin()
+        start.observe(playing: playing)
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            guard let self, self.generation == ticket, self.wantsPlay, !self.playing, let song = self.item else { return }
+            guard let self, self.generation == ticket, self.start.expire(request),
+                  self.wantsPlay, !self.playing, let song = self.item else { return }
             if !self.usingStoreIDs && LibraryAccess.isUsableStoreID(song.playbackStoreID) {
                 self.log.log("QUEUE", "No playback. Retrying with the store ID.")
                 self.load(song, copies: self.copies, at: self.initialTime, play: true, storeIDs: true)
@@ -119,7 +128,7 @@ final class MusicQueue {
             let count = queue.items.count
             let problem = error?.localizedDescription
             Task { @MainActor in
-                guard let self, ticket == self.generation, let song = self.item else { return }
+                guard let self, ticket == self.generation, self.item != nil else { return }
                 if let problem {
                     self.log.log("QUEUE", "Could not check copies. \(problem)")
                     return
@@ -128,12 +137,10 @@ final class MusicQueue {
                 guard count > 0 else { return }
                 self.actualCount = count
                 if count == 1 {
-                    if !self.usingStoreIDs && LibraryAccess.isUsableStoreID(song.playbackStoreID) && !self.playing {
-                        self.load(song, copies: self.copies, at: self.position ?? self.initialTime,
-                                  play: self.wantsPlay, storeIDs: true)
-                    } else {
-                        self.warning = "Music kept one copy. If Next skips the song, try the wheel test or a file."
-                    }
+                    // A delayed queue transaction can finish after a pause.
+                    // Never restart a working or deliberately paused song here.
+                    self.warning = "Music kept one copy. If Next skips the song, try the wheel test or a file."
+                    self.onChange?()
                 }
             }
         }
@@ -141,12 +148,24 @@ final class MusicQueue {
 
     func detect(duration: Double?) -> SkipEvent? {
         guard !loading, item != nil, error == nil else { return nil }
+        start.observe(playing: playing)
         if playing { wantsPlay = true }
         return detector.ingest(.init(time: now, entryIndex: index, position: position, duration: duration))
     }
 
+    func retryCopies(at time: Double, play: Bool) {
+        guard let item, canRetryCopies else { return }
+        load(item, copies: copies, at: time, play: play, storeIDs: true)
+    }
+
+    func interrupted() {
+        start.cancel()
+        wantsPlay = false
+    }
+
     func seek(to target: Double, play: Bool) {
         guard let item else { return }
+        if !play { start.cancel() }
         if loading { initialTime = target; wantsPlay = play; return }
         guard let index, actualCount <= 3 || actualCount - index > 2 else {
             load(item, copies: copies, at: target, play: play, storeIDs: usingStoreIDs)
@@ -161,6 +180,7 @@ final class MusicQueue {
 
     func setPlaying(_ shouldPlay: Bool) {
         guard let item else { return }
+        if !shouldPlay { start.cancel() }
         wantsPlay = shouldPlay
         guard !loading else { return }
         if shouldPlay {
@@ -176,6 +196,7 @@ final class MusicQueue {
     }
 
     func stop() {
+        start.cancel()
         generation += 1
         item = nil
         loading = false

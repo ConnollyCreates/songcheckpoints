@@ -111,6 +111,10 @@ struct NowPlayingView: View {
             } footer: {
                 if let hint = player.queueHint {
                     Text(hint)
+                    if player.canRetryMusicQueue {
+                        Button("Retry with Apple Music IDs") { player.retryMusicQueue() }
+                            .buttonStyle(.bordered)
+                    }
                 } else if !player.isDirect {
                     Text("Keep Checkpoints open for Apple Music. Use the expand button to keep the screen awake during a parked test.")
                 }

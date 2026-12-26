@@ -62,17 +62,28 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(service.checkpointTimes, [16, 32, 48, 64])
         XCTAssertTrue(MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled)
         XCTAssertTrue(MPRemoteCommandCenter.shared().previousTrackCommand.isEnabled)
+        let info = try XCTUnwrap(MPNowPlayingInfoCenter.default().nowPlayingInfo)
+        XCTAssertEqual(info[MPMediaItemPropertyTitle] as? String, "Signal Run")
+        XCTAssertNotNil(info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        XCTAssertEqual(info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 1)
+        let center = MPRemoteCommandCenter.shared()
+        let next = try XCTUnwrap(service.remote.handler(for: center.nextTrackCommand))
+        let previous = try XCTUnwrap(service.remote.handler(for: center.previousTrackCommand))
+        let pause = try XCTUnwrap(service.remote.handler(for: center.pauseCommand))
+        let play = try XCTUnwrap(service.remote.handler(for: center.playCommand))
         let send = try XCTUnwrap(service.remote.dispatch)
-        await Task.detached {
-            send(.next)
-            send(.next)
+        // Next/Previous carry no payload. Exercise the exact callbacks added
+        // to Apple's command objects, including dispatch from a non-UI thread.
+        let handled = await Task.detached {
+            next(nil) == .success && next(nil) == .success
         }.value
+        XCTAssertTrue(handled)
         try await eventually("second cue") {
             (31.98..<35).contains(service.direct.currentTime().seconds)
         }
-        send(.pause)
+        XCTAssertEqual(pause(nil), .success)
         try await eventually("pause") { !service.isPlaying && service.direct.rate == 0 }
-        send(.previous)
+        XCTAssertEqual(previous(nil), .success)
         try await eventually("previous while paused") {
             abs(service.direct.currentTime().seconds - 16) < 0.05
         }
@@ -81,13 +92,15 @@ final class PlaybackTests: XCTestCase {
         try await eventually("lock screen scrub") {
             abs(service.direct.currentTime().seconds - 46.5) < 0.05
         }
-        send(.play)
+        XCTAssertEqual(play(nil), .success)
         try await eventually("resume") { service.direct.currentTime().seconds > 46.7 }
         XCTAssertTrue(DiagnosticsLog.shared.entries.contains { $0.category == "REMOTE" })
         service.stopSession()
-        send(.play)
+        XCTAssertNil(service.remote.handler(for: center.nextTrackCommand))
+        _ = play(nil)
         try await Task.sleep(for: .milliseconds(180))
         XCTAssertNil(service.direct.currentItem)
+        XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
         XCTAssertFalse(service.isPlaying)
     }
 

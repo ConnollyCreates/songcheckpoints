@@ -37,6 +37,10 @@ final class PlayerService: ObservableObject {
 
     let direct = AVPlayer()
     let remote = RemoteControls()
+    private lazy var artwork: MPMediaItemArtwork? = {
+        guard let icon = UIImage(named: "NowPlaying") else { return nil }
+        return MPMediaItemArtwork(boundsSize: icon.size) { _ in icon }
+    }()
     private var music: MusicQueue?
     private let diag = DiagnosticsLog.shared
     private var started = false
@@ -62,6 +66,7 @@ final class PlayerService: ObservableObject {
     var checkpointTimes: [Double] { checkpointRecords.map(\.time) }
     var engineLabel: String { isDirect ? "Direct audio" : "Apple Music · \(activeMode.rawValue)" }
     var canControl: Bool { currentSong != nil && !isLoading && problem == nil }
+    var canRetryMusicQueue: Bool { !isDirect && canControl && music?.canRetryCopies == true }
 
     func ensureStarted() {
         guard !started else { return }
@@ -139,6 +144,14 @@ final class PlayerService: ObservableObject {
     }
 
     func retry() { load(at: position, play: true) }
+
+    func retryMusicQueue() {
+        guard canRetryMusicQueue else { return }
+        queueHint = nil
+        predictor.reset()
+        music?.retryCopies(at: currentPosition(), play: isPlaying)
+        tick()
+    }
 
     private func load(at time: Double, play: Bool, forceMusic: Bool = false) {
         guard let song = currentSong else { return }
@@ -494,6 +507,9 @@ final class PlayerService: ObservableObject {
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
         ]
+        if let cover = song.media?.artwork ?? artwork {
+            info[MPMediaItemPropertyArtwork] = cover
+        }
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
         // Deliberately omit song queue position. On a one-song session Next
         // and Previous still have useful targets inside the recording.
@@ -553,9 +569,16 @@ final class PlayerService: ObservableObject {
                 guard let self, let raw, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
                 let began = type == .began
                 self.diag.log("AUDIO", began ? "Interruption began" : "Interruption ended")
-                guard self.isDirect else { return }
+                guard self.isDirect else {
+                    if began {
+                        self.music?.interrupted()
+                        self.wantsPlay = false
+                    }
+                    return
+                }
                 if began {
                     self.resumeOnEnd = self.wantsPlay
+                    self.wantsPlay = false
                     self.direct.pause()
                     self.isPlaying = false
                     self.updateNowPlaying()
@@ -573,7 +596,7 @@ final class PlayerService: ObservableObject {
                 guard let self else { return }
                 self.refreshOutput()
                 self.diag.log("AUDIO", "Route changed (\(reason)) → \(self.output)")
-                if self.isDirect && reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
                     self.setPlaying(false)
                 }
             }

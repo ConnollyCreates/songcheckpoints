@@ -1,8 +1,21 @@
 import AppIntents
+import Foundation
 
-// Siri / Shortcuts / Back Tap triggers. These run inside the app without opening it,
-// so they work while the phone is locked. In the car: hold the wheel's voice button
-// and say "Next drop in Checkpoints".
+// Siri and Back Tap can request these App Intents in an active session.
+// Lock-screen availability depends on the phone's settings and playback.
+private struct NoActiveSong: LocalizedError {
+    var errorDescription: String? {
+        "Open Checkpoints and start a song before using this shortcut."
+    }
+}
+
+@MainActor
+private func currentPlayer() throws -> PlayerService {
+    let player = PlayerService.shared
+    player.ensureStarted()
+    guard player.canControl else { throw NoActiveSong() }
+    return player
+}
 
 struct NextCheckpointIntent: AppIntent {
     static let title: LocalizedStringResource = "Next Checkpoint"
@@ -11,8 +24,7 @@ struct NextCheckpointIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        PlayerService.shared.ensureStarted()
-        PlayerService.shared.nextCheckpoint(source: .siri)
+        try currentPlayer().nextCheckpoint(source: .siri)
         return .result()
     }
 }
@@ -24,8 +36,7 @@ struct PreviousCheckpointIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        PlayerService.shared.ensureStarted()
-        PlayerService.shared.previousCheckpoint(source: .siri)
+        try currentPlayer().previousCheckpoint(source: .siri)
         return .result()
     }
 }
@@ -37,8 +48,7 @@ struct DropCheckpointIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        PlayerService.shared.ensureStarted()
-        PlayerService.shared.dropCheckpoint(source: .siri)
+        try currentPlayer().dropCheckpoint(source: .siri)
         return .result()
     }
 }
