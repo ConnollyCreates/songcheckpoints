@@ -1,0 +1,116 @@
+const { test, expect } = require('@playwright/test');
+const fs=require('node:fs'),path=require('node:path');
+test.beforeEach(async({page})=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.appErrors=errors;
+  await page.goto('/');
+});
+test.afterEach(async({page})=>{expect(page.appErrors).toEqual([])});
+async function ready(page){
+  await expect(page.locator('#title')).toHaveText('Signal Run');
+  await expect(page.locator('#total')).toHaveText('1:20');
+}
+const elapsed=page=>page.locator('audio').evaluate(a=>a.currentTime);
+async function playing(page){
+  await expect.poll(async()=>await page.locator('audio').evaluate(a=>!a.paused&&a.readyState>=2)).toBeTruthy();
+}
+test('actual audio, paused seeks, double press, wrap and resume',async({page})=>{
+  await ready(page);
+  await page.locator('#play').tap();
+  await playing(page);
+  await expect.poll(()=>elapsed(page)).toBeGreaterThan(.1);
+  await page.locator('#play').tap();
+  await page.locator('#next').tap();
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(16,1);
+  await page.locator('#next').tap();
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(32,1);
+  await page.locator('#previous').tap();
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(16,1);
+  await page.locator('#next').tap();
+  await page.locator('#next').tap();
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(48,1);
+  await page.locator('#next').tap();
+  await page.locator('#next').tap();
+  await expect.poll(()=>elapsed(page)).toBeLessThan(.1);
+  await page.locator('#play').tap();
+  await playing(page);
+});
+test('drop, name, nudge, preview, persist, delete and restore',async({page})=>{
+  await ready(page);
+  await page.locator('#drop').tap();
+  await expect(page.locator('.cue')).toHaveCount(5);
+  await page.locator('.edit').first().tap();
+  await page.locator('#label').fill('Soundcheck');
+  await page.getByRole('button',{name:'+1s',exact:true}).tap();
+  await page.locator('#preview').tap();
+  await playing(page);
+  await page.locator('#save').tap();
+  await expect(page.locator('.cue').first()).toContainText('Soundcheck');
+  await expect(page.locator('.cue').first()).toContainText('0:01.0');
+  await page.reload();await ready(page);
+  await expect(page.locator('.cue').first()).toContainText('Soundcheck');
+  await page.locator('.edit').first().tap();
+  await page.locator('#remove').tap();
+  await expect(page.locator('.cue')).toHaveCount(4);
+  await page.locator('.cue-play').nth(1).tap();
+  await playing(page);
+  await expect.poll(()=>elapsed(page)).toBeGreaterThan(31.9);
+});
+// A valid 10-second 24 kHz PCM WAV, generated in memory to avoid network fixtures.
+function wavFile() {
+  const pcmBytes=10*24000*2, buf=Buffer.alloc(44+pcmBytes);
+  buf.write('RIFF');buf.writeUInt32LE(36+pcmBytes,4);buf.write('WAVEfmt ',8);
+  buf.writeUInt32LE(16,16);buf.writeUInt16LE(1,20);buf.writeUInt16LE(1,22);
+  buf.writeUInt32LE(24000,24);buf.writeUInt32LE(48000,28);
+  buf.writeUInt16LE(2,32);buf.writeUInt16LE(16,34);buf.write('data',36);buf.writeUInt32LE(pcmBytes,40);
+  return {name:'My recording.wav',mimeType:'audio/wav',buffer:buf};
+}
+for (const [name,total,file] of [
+    ['My recording','0:10',wavFile()],
+    ['SignalRun','1:20',path.resolve(__dirname,'../../App/Resources/SignalRun.m4a')]
+]) test('store and replay a user-selected file with its own cues: '+name,async({page})=>{
+  await ready(page);
+  await page.locator('#library').tap();
+  await page.locator('#audio-files').setInputFiles(file);
+  await expect(page.locator('#title')).toHaveText(name);
+  await expect(page.locator('#total')).toHaveText(total);
+  await expect(page.locator('.cue')).toHaveCount(0);
+  await page.locator('#drop').tap();
+  await expect(page.locator('.cue')).toHaveCount(1);
+  await page.reload();
+  await page.locator('#library').tap();
+  await page.locator('.pick-track').filter({hasText:name}).tap();
+  await expect(page.locator('#title')).toHaveText(name);
+  await expect(page.locator('.cue')).toHaveCount(1);
+  await page.locator('.cue-play').tap();await playing(page);
+  await page.locator('#library').tap();
+  await page.locator('.pick-track').filter({hasText:'Signal Run'}).tap();await ready(page);
+  await expect(page.locator('.cue')).toHaveCount(4);
+});
+test('reject a broken file and keep demo usable',async({page})=>{
+  await ready(page);
+  await page.locator('#library').tap();
+  await page.locator('#audio-files').setInputFiles({name:'bad.wav',mimeType:'audio/wav',buffer:Buffer.from('123')});
+  await expect(page.locator('#file-status')).toContainText(/couldn.t|can.t|unreadable|unsupported/i);
+  await page.locator('#close-library').tap();
+  await ready(page);
+  await page.locator('#play').tap();
+  await playing(page);
+});
+for(const [width,height] of [[320,568],[375,667],[390,844],[430,932],[844,390],[1024,760]]){
+  test('layout '+width+'x'+height,async({page,browserName})=>{
+    await page.setViewportSize({width,height});await ready(page);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    for(const id of ['play','next','previous','drop','library']){
+      const box=await page.locator('#'+id).boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
+      if(height>width) expect(box.y+box.height).toBeLessThanOrEqual(height);
+    }
+    await page.screenshot({path:'shots/'+browserName+'-'+width+'.png',fullPage:true});
+    if(width===390){
+      await page.locator('.edit').first().tap();await page.screenshot({path:'shots/'+browserName+'-edit.png'});
+      await page.locator('#cancel').tap();await page.locator('#library').tap();await page.screenshot({path:'shots/'+browserName+'-library.png'});
+    }
+  })
+}

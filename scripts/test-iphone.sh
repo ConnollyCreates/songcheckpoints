@@ -14,6 +14,11 @@ if not phones:
 print(phones[0]["udid"])
 ')}
 echo "Testing iPhone $udid"
+# Serve only the bundled app on loopback while iOS WebKit exercises file playback.
+SC_PORT=48227 node web/tests/preview.cjs &
+preview_pid=$!
+trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:48227/ -o /dev/null
 mkdir -p evidence
 result="$PWD/build/iPhone-$RANDOM.xcresult"
 mkdir -p build

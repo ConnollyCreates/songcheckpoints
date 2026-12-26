@@ -11,3 +11,6 @@ xcuserdata/
 *.ipa
 xcodebuild.log
 .DS_Store
+web/node_modules/
+web/test-results/
+web/shots/

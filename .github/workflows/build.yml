@@ -17,12 +17,38 @@ jobs:
       - name: Run CheckpointCore tests
         run: swift test --package-path Packages/CheckpointCore
 
+  webkit:
+    name: Safari fallback in WebKit
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install webkit
+      - run: npm run test:webkit
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebKit-screens
+          path: |
+            web/shots/
+            web/test-results/**/test-failed-*.png
+          if-no-files-found: warn
+
   simulator:
     name: Play and edit on iPhone Simulator
     runs-on: macos-latest
     permissions:
       contents: read
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen and generate project
