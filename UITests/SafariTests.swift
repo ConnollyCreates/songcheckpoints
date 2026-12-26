@@ -51,6 +51,8 @@ final class SafariTests: XCTestCase {
             }
         }
 
+        XCTAssertTrue(web.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Play Drums'"))
+            .firstMatch.waitForExistence(timeout: 14))
         evidence("Safari player")
         try tap("Next checkpoint")
         verifyJump("Drums")
@@ -61,6 +63,14 @@ final class SafariTests: XCTestCase {
         try tap("Play")
         let pause = web.buttons["Pause"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 15))
+        // A cue label alone is not proof of a successful seek. Read the
+        // moving playhead after a real tap has started media playback.
+        let advances = NSPredicate(format: "label MATCHES '0:(1[7-9]|2[0-9])[.][0-9]'")
+        if !web.staticTexts.matching(advances).firstMatch.waitForExistence(timeout: 14) {
+            evidence("Safari playhead stalled")
+            print(safari.debugDescription)
+            XCTFail("Safari did not play audio from the selected cue")
+        }
         evidence("Safari playback")
         pause.tap()
         XCTAssertTrue(web.buttons["Play"].firstMatch.waitForExistence(timeout: 10))

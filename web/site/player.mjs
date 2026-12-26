@@ -9,6 +9,7 @@ const base = 'checkpoints/v2/';
 const history = [];
 const inMemory = new Map();
 let current = demo, points = [], editor, url, dragging = false, lastCue = -2;
+let pendingSeek = null;
 let mediaSupport = false, switchID = 0, repeat = true;
 let filesLoaded = false, requestPlayback = false, demoLoaded = false;
 const defaultFileHint = $('file-status').textContent;
@@ -111,7 +112,10 @@ function draw(time) {
   }
   line(head,5,h-5,'#e7fff6',3);
 }
-function refresh(time=audio.currentTime||0) {
+function position() {
+  return pendingSeek?.time ?? (audio.currentTime || 0);
+}
+function refresh(time=position()) {
   if(!Number.isFinite(time))time=0;
   $('time').textContent=format(time);
   $('total').textContent=format(Math.round(current.duration),false);
@@ -132,7 +136,7 @@ function updateMedia() {
   try {
     session.playbackState=audio.paused?'paused':'playing';
     if(Number.isFinite(audio.duration)&&audio.duration>0)session.setPositionState?.({
-      duration:audio.duration, position:Math.min(audio.duration,Math.max(0,audio.currentTime)),playbackRate:audio.playbackRate
+      duration:audio.duration, position:Math.min(audio.duration,Math.max(0,position())),playbackRate:audio.playbackRate
     });
   } catch {}
 }
@@ -155,26 +159,47 @@ function start() {
   requestPlayback=true;
   if(current===demo&&!demoLoaded)return;
   if(audio.error){audio.load();}
-  if(audio.ended)audio.currentTime=0;
+  if(audio.ended && !pendingSeek)audio.currentTime=0;
   const promise=audio.play();
   if(promise)promise.catch(e=>{
     if(switchID===ticket&&e.name!=='AbortError')note('Tap Play in Safari or choose another file.',true);
   });
 }
+// Before the first user-initiated Play, iPhone Safari may report 0 even
+// after assigning currentTime. Keep the requested cue until real playback
+// confirms it. This also handles two hardware events inside a pending seek.
+function applyPendingSeek() {
+  if(!pendingSeek || audio.readyState===0)return;
+  try {audio.currentTime=pendingSeek.time;} catch {}
+}
+function reconcileSeek() {
+  if(!pendingSeek || audio.paused || audio.seeking || !audio.readyState)return;
+  if(Math.abs(audio.currentTime-pendingSeek.time)<0.7){
+    pendingSeek=null;
+    return;
+  }
+  if(pendingSeek.retryAt==null) {
+    pendingSeek.retryAt=performance.now();
+    applyPendingSeek();
+  } else if(performance.now()-pendingSeek.retryAt>2200) {
+    pendingSeek=null;
+    note('This seek didn’t land. Tap the saved cue to retry.',true);
+  }
+}
 function seek(at) {
   if(!Number.isFinite(at))return;
-  const when=limit(at,current.duration);
-  try { audio.currentTime=when; refresh(when);updateMedia(); }
-  catch {note('Audio is still loading. Try again in a moment.',true);}
+  pendingSeek={time:limit(at,current.duration)};
+  applyPendingSeek();
+  refresh();updateMedia();
 }
 function toggle() {
   if(audio.paused){
     start();
-    note(current===demo&&audio.currentTime<15?'Try Next for the drums at 0:16.':'Playing from '+format(audio.currentTime));
-  }else{requestPlayback=false;audio.pause();note('Paused at '+format(audio.currentTime));}
+    note(current===demo&&position()<15?'Try Next for the drums at 0:16.':'Playing from '+format(position()));
+  }else{requestPlayback=false;audio.pause();note('Paused at '+format(position()));}
 }
 function jump(forward,source='Screen') {
-  const time=audio.currentTime;
+  const time=position();
   const target=forward?next(time,points,current.duration):previous(time,points);
   const pos=tracks.indexOf(current);
   const where=route(target,pos,tracks.length,repeat);
@@ -199,6 +224,7 @@ function installMedia() {
 }
 function choose(track,play=false) {
   const ticket=++switchID;
+  pendingSeek=null;
   requestPlayback=play;
   if($('edit-sheet').open) $('edit-sheet').close();
   audio.pause();
@@ -387,7 +413,7 @@ function editTime(value) {
 }
 document.querySelectorAll('[data-delta]').forEach(el=>el.onclick=()=>editTime(editor.time+Number(el.dataset.delta)));
 $('cancel').onclick=()=>$('edit-sheet').close();
-$('move').onclick=()=>editTime(audio.currentTime);
+$('move').onclick=()=>editTime(position());
 $('preview').onclick=()=>{seek(Math.max(0,editor.time-2));start();};
 $('save').onclick=()=>{
   if(points.some((p,i)=>i!==editor.index&&Math.abs(p.time-editor.time)<.05)){
@@ -401,7 +427,7 @@ $('remove').onclick=()=>{
   points.splice(editor.index,1);saveCues();$('edit-sheet').close();note('Checkpoint deleted');
 };
 $('drop').onclick=()=>{
-  const time=drop(audio.currentTime,current.duration,read('offset',true) ? .3 : 0);
+  const time=drop(position(),current.duration,read('offset',true) ? .3 : 0);
   if(points.some(p=>Math.abs(time-p.time)<.05)){
     note('Already marked at '+format(time));return;
   }
@@ -443,16 +469,18 @@ $('play').onclick=toggle;
 $('next').onclick=()=>jump(true);
 $('previous').onclick=()=>jump(false);
 $('seek').oninput=event=>{dragging=true;refresh(Number(event.target.value));};
-$('seek').onchange=event=>{dragging=false;seek(Number(event.target.value));note('Moved to '+format(audio.currentTime));};
+$('seek').onchange=event=>{dragging=false;seek(Number(event.target.value));note('Moved to '+format(position()));};
 $('seek').onpointercancel=()=>{dragging=false;refresh();};
 audio.onloadedmetadata=()=>{
   if(Number.isFinite(audio.duration)&&audio.duration>0)current.duration=audio.duration;
-  refresh();updateMedia();
+  applyPendingSeek();refresh();updateMedia();
 };
-audio.ontimeupdate=()=>{if(!dragging)refresh();};
-audio.onplay=audio.onplaying=audio.onpause=updatePlay;
-audio.onseeked=()=>{if(!dragging)refresh();updateMedia();};
+audio.ontimeupdate=()=>{reconcileSeek();if(!dragging)refresh();};
+audio.onplay=audio.onpause=updatePlay;
+audio.onplaying=()=>{reconcileSeek();updatePlay();};
+audio.onseeked=()=>{reconcileSeek();if(!dragging)refresh();updateMedia();};
 audio.onended=()=>{
+  pendingSeek=null;
   if(repeat){seek(0);start();return;}
   const i=tracks.indexOf(current);
   if(i+1<tracks.length)choose(tracks[i+1],true);

@@ -36,6 +36,25 @@ test('actual audio, paused seeks, double press, wrap and resume',async({page})=>
   await page.locator('#play').tap();
   await playing(page);
 });
+test('remembers consecutive jumps before Safari permits the first seek',async({page})=>{
+  await ready(page);
+  await page.locator('audio').evaluate(audio=>{
+    const prop=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+    Object.defineProperty(audio,'currentTime',{
+      get(){return this.paused ? 0 : prop.get.call(this)},
+      set(t){if(!this.paused)prop.set.call(this,t)}
+    });
+  });
+  await page.locator('#next').tap();
+  await page.locator('#next').tap();
+  await expect(page.locator('#status')).toContainText('Marimba');
+  await page.locator('#previous').tap();
+  await expect(page.locator('#time')).toHaveText('0:16.0');
+  await page.locator('#play').tap();
+  await playing(page);
+  await expect.poll(()=>elapsed(page)).toBeGreaterThan(16.12);
+  expect(await elapsed(page)).toBeLessThan(21);
+});
 test('prepares the whole wheel test for seeking with a non-streaming host',async({page})=>{
   await ready(page);
   await expect.poll(()=>page.locator('audio').evaluate(a=>a.src.startsWith('blob:') && a.readyState>0)).toBe(true);
