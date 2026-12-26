@@ -41,6 +41,29 @@ const art=(cls='')=>'<div class="cover '+cls+'" aria-hidden="true"></div>';
 const options=(values,selected)=>Object.entries(values).map(([key,v])=>'<option value="'+key+'" '+(key===selected?'selected':'')+'>'+esc(Array.isArray(v)?v[0]:v)+'</option>').join('');
 let activity=null,stage='',pairID='cues',active=null,ephemeral=[],memoryOnly=false;
 let soundTicket=0,limitTimer,stopTimer,lastAudio='',downloadLink=null;
+// Our private static host can return the whole file as application/octet-stream,
+// even for a byte-range request. A typed Blob makes the original demo seekable.
+// Only the bundled file is read. No provider URL is accepted here.
+let demoReady=false,demoFailed=false;
+const originalSrc=audio.getAttribute('src');
+async function prepare(){
+  const src=audio.getAttribute('src');
+  if(src?.startsWith('data:audio/')||location.protocol==='file:'){demoReady=true;return;}
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  try{
+    if(!src||!/^[-a-zA-Z0-9]+\.m4a$/.test(src))throw Error();
+    const response=await fetch(src,{signal:controller.signal});
+    if(!response.ok)throw Error();
+    const bytes=await response.arrayBuffer();
+    if(bytes.byteLength<1024||bytes.byteLength>3000000||
+      String.fromCharCode(...new Uint8Array(bytes,4,4))!=='ftyp')throw Error();
+    audio.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'}));
+    audio.preload='metadata';
+    audio.load();demoReady=true;
+  }catch{demoFailed=true}finally{clearTimeout(timeout)}
+}
+const prepared=prepare();
 const idb=()=>crypto.getRandomValues(new Uint32Array(2)).join('-');
 function records(){
   if(memoryOnly)return ephemeral;
@@ -205,13 +228,28 @@ function reportSound(message){
 }
 function playExcerpt(at){
   stopAudio();const ticket=soundTicket;let playing=false;
+  if(!demoReady&&!demoFailed){
+    reportSound('Loading the original recording…');
+    prepared.then(()=>{if(ticket===soundTicket)playExcerpt(at)});
+    return;
+  }
   const current=()=>ticket===soundTicket;
   const fail=()=>{
     if(!current())return;
-    stopAudio();reportSound('Silent preview · Audio unavailable. The navigation result is still recorded.');
+    // Some media frameworks only decode an HTTP resource. Retry our own
+    // original file if this browser rejects a Blob. Never loop on a failure.
+    if(audio.src.startsWith('blob:')&&!demoFailed){
+      const old=audio.src;
+      stopAudio();audio.src=originalSrc;URL.revokeObjectURL(old);
+      playExcerpt(at);return;
+    }
+    stopAudio();reportSound('Silent preview · Audio unavailable. You can still compare the steps.');
   };
+  if(demoFailed){fail();return;}
   const ontime=()=>{
-    if(!current()||playing||audio.paused||audio.seeking||audio.readyState<2||audio.currentTime<at+.015||audio.currentTime>at+4)return;
+    if(!current()||playing||audio.paused||audio.seeking||audio.readyState<2)return;
+    if(audio.currentTime<at-.2||audio.currentTime>at+4){fail();return;}
+    if(audio.currentTime<at+.015)return;
     playing=true;clearTimeout(limitTimer);
     reportSound('Playing the demo from '+format(at,false)+'.');
     stopTimer=setTimeout(()=>{if(current()){stopAudio();reportSound('Demo played from '+format(at,false)+'.')}},4500);
@@ -234,7 +272,8 @@ function finish(ok){
     errors:a.errors,wrongCues:a.wrong,ms:Math.max(0,Math.round(performance.now()-a.start)),
     path:a.actions.map(x=>x[0]),outside:a.actions.filter(x=>x[1]==='service').length,
     permissions:a.actions.filter(x=>x[1]==='permission').length,switches:a.actions.filter(x=>x[0]==='switch'||x[0]==='extension').length};
-  const state='<p id="sound-state" aria-live="polite">'+esc(lastAudio)+'</p>';
+  const state='<p id="sound-state" aria-live="polite">'+esc(lastAudio)+'</p>'+
+    (ok?btn('replay','Play 0:32 again','quiet','play'):'');
   if(activity){
     stage='rate';activity.results.push(summary);
     render('<nav>'+mark+'<span class="tag">Round '+activity.results.length+' of 2</span></nav>'+
@@ -316,6 +355,7 @@ function handle(id){
   if(id==='home'||id==='discard'||id==='done'){if($('leave').open)$('leave').close();home();return;}
   if(id==='cancel'){$('leave').close();return;}
   if(id==='start'){study();return;}
+  if(id==='replay'){playExcerpt(32);return;}
   if(id==='explore'){activity=null;newRound($('entry-choice').value,$('mode-choice').value);return;}
   if(id==='exit'){if(activity)$('leave').showModal();else home();return;}
   if(id==='results'){results();return;}

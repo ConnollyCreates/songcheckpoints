@@ -95,6 +95,39 @@ final class BrowserPlaybackTests: XCTestCase {
         print("WEBKIT: replayed the imported file and found the cue after reload")
     }
 
+    @MainActor
+    func testPlaylistComparisonSeeksInIOSWebKitWithoutRangeSupport() async throws {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = try XCTUnwrap(scene?.windows.first)
+        window.addSubview(browser)
+        defer { browser.removeFromSuperview() }
+        let local = try XCTUnwrap(URL(string: "http://127.0.0.1:48227/playlist-lab.html"))
+        browser.load(URLRequest(url: local))
+        try await waitUntilLoaded(browser, url: local)
+        let result = try await run(browser, """
+            const get=id=>document.getElementById(id);
+            const action=id=>document.querySelector('[data-id="'+id+'"]').click();
+            get('entry-choice').value='saved';
+            get('mode-choice').value='auto';
+            action('explore');action('resume');action('cue-1');
+            const audio=get('sample-audio');
+            for(let i=0;i<190;i++){
+              if(!audio.paused && audio.currentTime>32.05 && audio.currentTime<36 &&
+                 get('sound-state').textContent.includes('0:32') && get('success').dataset.actions==='2'){
+                audio.pause();return 'confirmed';
+              }
+              await new Promise(resolve=>setTimeout(resolve,100));
+            }
+            return get('sound-state').textContent+' '+audio.currentTime+' '+audio.error?.code;
+            """)
+        XCTAssertEqual(result,"confirmed")
+        print("WEBKIT: comparison demo playhead past 32s \(result)")
+    }
+
     // The overload with two 'in:' labels has a default completion handler.
     // Pass an explicit one so Swift never picks the synchronous Void result.
     @MainActor
@@ -128,7 +161,8 @@ final class BrowserPlaybackTests: XCTestCase {
             if browser.url == url, !browser.isLoading {
                 let ready = try? await browser.evaluateJavaScript("""
                     !window.beforeReload && location.protocol === 'http:' &&
-                    typeof document.getElementById('drop')?.onclick === 'function' &&
+                    (typeof document.getElementById('drop')?.onclick === 'function' ||
+                     !!document.getElementById('entry-choice')) &&
                     document.readyState === 'complete'
                     """)
                 if ready as? Bool == true { return }

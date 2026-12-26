@@ -64,3 +64,6 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - The provider may return only IDs for later playlist entries. Re-read the widget’s current item after a change and wait until the identifier and duration are available before enabling edits.
 - Never re-enter getCurrentSoundIndex from its own callback. The SDK drops that read. Defer it with queueMicrotask and give the frame its final width before loading its canvas.
 - The iPhone live suite also changes Apollo recordings and confirms the second playhead. The native pack test uses an imported copy of Signal Run without seeding personal SwiftData marks.
+- Run `node web/tests/identity-bench.mjs` to challenge four matching rules against 15 deterministic recording pairs. Both web test commands run the fixture.
+- The private static host returns the example as a whole file. The comparison uses a typed in-memory URL for that bundled file and tests the 32-second seek in WebKit on iOS.
+- The iPhone 16e run showed a typed label onscreen but an empty persisted label after immediate termination. Save on Done before dismissal, retain the swipe fallback and keep the immediate relaunch test.

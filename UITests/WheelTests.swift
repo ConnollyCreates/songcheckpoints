@@ -192,7 +192,9 @@ final class WheelTests: XCTestCase {
         XCTAssertTrue(label.waitForExistence(timeout: 5))
         label.tap()
         label.typeText("My saved cue")
+        label.expectControlValue("My saved cue", timeout: 10)
         tap("Done")
+        // Kill immediately. A save deferred until sheet dismissal can lose edits.
         app.terminate()
         app.launch()
         tap("wheelTest")

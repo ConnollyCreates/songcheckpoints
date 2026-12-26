@@ -104,3 +104,12 @@ test('a second completed pair reverses order, with a portable anonymous export',
   expect(file.pairs[0].results.map(r=>r.actions).sort()).toEqual([3,6]);
   expect(JSON.stringify(file)).not.toMatch(/https?:|userAgent|@|email/);
 });
+test('a server without byte ranges still plays the chosen 32 second excerpt',async({page})=>{
+  const bytes=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../../App/Resources/SignalRun.m4a'));
+  await page.route('**/SignalRun.m4a',r=>r.fulfill({body:bytes,status:200,contentType:'application/octet-stream'}));
+  await openDesign(page,'saved','auto');
+  await action(page,'resume');await action(page,'cue-1');
+  await expect(page.locator('#sound-state')).toContainText('Playing the demo from 0:32',{timeout:10000});
+  const playhead=await page.locator('audio').evaluate(audio=>audio.currentTime);
+  expect(playhead).toBeGreaterThanOrEqual(32);expect(playhead).toBeLessThan(36);
+});

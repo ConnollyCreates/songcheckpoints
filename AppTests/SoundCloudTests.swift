@@ -107,7 +107,7 @@ final class SoundCloudTests: XCTestCase {
         let inbox = SoundCloudInbox.shared
         let old = inbox.request
         defer { inbox.request = old }
-        var action = OpenSoundCloudPlaylistIntent()
+        let action = OpenSoundCloudPlaylistIntent()
         action.link = "https://soundcloud.com/test/sets/road"
         _ = try await action.perform()
         XCTAssertEqual(inbox.request?.link,action.link)
@@ -118,7 +118,7 @@ final class SoundCloudTests: XCTestCase {
         defer { bridge.detach() }
         try await until("share validation") {
             let valid = try? await self.evaluate(view, """
-                !document.getElementById("error").hidden && !document.querySelector("iframe") &&
+                document.getElementById("error")?.hidden === false && !document.querySelector("iframe") &&
                 !document.getElementById("link").value
                 """)
             return valid as? Bool == true

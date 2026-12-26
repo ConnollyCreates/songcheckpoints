@@ -7,6 +7,7 @@ struct CheckpointEditorView: View {
     @EnvironmentObject private var player: PlayerService
     @Environment(\.dismiss) private var dismiss
     @State private var deleteOnClose = false
+    @State private var saveFailed = false
 
     private var songDuration: Double? {
         let value = checkpoint.track?.duration ?? player.duration
@@ -60,13 +61,27 @@ struct CheckpointEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") {
+                        // An immediate relaunch can interrupt the dismissal animation
+                        // before onDisappear. Commit the label and time first.
+                        guard CheckpointStore.save() else {
+                            saveFailed = true
+                            return
+                        }
+                        dismiss()
+                    }
                 }
+            }
+            .alert("Couldn’t save this checkpoint", isPresented: $saveFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Keep the editor open, check available storage and try Done again.")
             }
             .onDisappear {
                 if deleteOnClose {
                     CheckpointStore.delete(checkpoint)
-                } else {
+                } else if Persistence.context.hasChanges {
+                    // Also retain edits when the sheet was swiped down.
                     CheckpointStore.save()
                 }
                 player.reloadCheckpoints()
