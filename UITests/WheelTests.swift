@@ -52,31 +52,58 @@ final class WheelTests: XCTestCase {
     }
 
     @MainActor
-    func testControlCenterNext() throws {
+    func testSystemNowPlayingNext() throws {
         tap("wheelTest")
         expect("playPause", value: "Playing")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.005))
-        edge.press(forDuration: 0.08, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.65)))
         let systemNext = springboard.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] 'Next' OR identifier CONTAINS[c] 'NextTrack'")
+            NSPredicate(format: "label ==[c] 'Next' OR label ==[c] 'Next Track' OR identifier CONTAINS[c] 'NextTrack' OR identifier ==[c] 'NextButton'")
         ).firstMatch
-        let exists = systemNext.waitForExistence(timeout: 6)
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "Control Center"
-        shot.lifetime = .keepAlways
-        add(shot)
-        if !exists {
-            print(springboard.debugDescription)
-            XCTFail("No Next button in Control Center")
-            return
+        // Control Center on a clean simulator can be entirely empty. Pull down
+        // the lock-screen style Notification Center to reach Now Playing.
+        func pull(_ x: CGFloat) {
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.002))
+            edge.press(forDuration: 0.08, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.82)))
         }
+        func snapshot(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        pull(0.12)
+        if !systemNext.waitForExistence(timeout: 5) {
+            snapshot("Notification Center")
+            print(springboard.debugDescription)
+            XCUIDevice.shared.press(.home)
+            app.activate()
+            pull(0.94)
+            if !systemNext.waitForExistence(timeout: 5) {
+                snapshot("Control Center")
+                #if targetEnvironment(simulator)
+                let configure = springboard.buttons["Add Controls"]
+                if configure.exists {
+                    configure.tap()
+                    let add = springboard.buttons["Add a Control"].firstMatch
+                    if add.waitForExistence(timeout: 3) { add.tap() }
+                    _ = springboard.searchFields.firstMatch.waitForExistence(timeout: 3)
+                    snapshot("Controls available")
+                }
+                #endif
+                print(springboard.debugDescription)
+                XCUIDevice.shared.press(.home)
+                XCTFail("No system media control on this simulator")
+                return
+            }
+        }
+        snapshot("System player")
         systemNext.tap()
+        snapshot("After system Next")
         XCUIDevice.shared.press(.home)
         app.activate()
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'remote' AND label CONTAINS[c] 'Next'"))
         XCTAssertTrue(result.firstMatch.waitForExistence(timeout: 8))
-        capture("After Control Center")
+        capture("Remote jump")
     }
 
     @MainActor

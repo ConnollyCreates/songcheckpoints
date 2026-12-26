@@ -75,12 +75,15 @@ for (const [name,total,file] of [
   await page.locator('#audio-files').setInputFiles(file);
   await expect(page.locator('#title')).toHaveText(name);
   await expect(page.locator('#total')).toHaveText(total);
+  await expect(page.locator('#storage')).toBeHidden();
   await expect(page.locator('.cue')).toHaveCount(0);
   await page.locator('#drop').tap();
   await expect(page.locator('.cue')).toHaveCount(1);
   await page.reload();
   await page.locator('#library').tap();
-  await page.locator('.pick-track').filter({hasText:name}).tap();
+  const replay=page.locator('.pick-track').filter({hasText:name});
+  await expect(replay).toBeVisible();
+  await replay.tap();
   await expect(page.locator('#title')).toHaveText(name);
   await expect(page.locator('.cue')).toHaveCount(1);
   await page.locator('.cue-play').tap();await playing(page);

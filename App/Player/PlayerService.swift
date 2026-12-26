@@ -295,7 +295,11 @@ final class PlayerService: ObservableObject {
             diag.log("JUMP", "\(source.rawValue) ignored while no song is ready")
             return
         }
-        let effective = predictor.effectivePosition(reported: from ?? currentPosition(), now: now)
+        // Direct seeks have completion callbacks and a precise pending target.
+        // Only Music needs prediction while its reported position catches up.
+        let effective = isDirect ? currentPosition() : predictor.effectivePosition(
+            reported: from ?? currentPosition(), now: now, playing: isPlaying && wantsPlay
+        )
         let action = forward
             ? JumpEngine.next(from: effective, checkpoints: checkpointTimes, duration: knownDuration,
                               policy: policy, count: count)

@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Fail packaging if the device build, offline recording or shortcuts are absent."""
+import hashlib
+import json
+from pathlib import Path
+import plistlib
+import struct
+import sys
+import zipfile
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def verify(path):
+    app = "Payload/SongCheckpoints.app/"
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        require(z.testzip() is None, "corrupt ZIP member")
+        require(len(names) == len(set(names)), "duplicate ZIP members")
+        require(all((n == "Payload/" or n.startswith(app)) and ".." not in n.split("/") for n in names),
+                "invalid IPA hierarchy")
+        p = plistlib.loads(z.read(app + "Info.plist"))
+        require(p["CFBundleSupportedPlatforms"] == ["iPhoneOS"], "simulator build")
+        require(p["UIDeviceFamily"] == [1], "unexpected device family")
+        require(p["MinimumOSVersion"] == "17.0", "unexpected deployment target")
+        require(p["CFBundleIdentifier"] == "com.connollycreates.songcheckpoints", "unexpected bundle")
+        require("audio" in p["UIBackgroundModes"], "missing background playback")
+        require(p.get("UIFileSharingEnabled") and p.get("LSSupportsOpeningDocumentsInPlace"),
+                "USB / Files sharing is missing")
+        require(p["NSAppleMusicUsageDescription"].strip(), "missing permission description")
+        require(p.get("CFBundleIcons") and app + "Assets.car" in names, "missing app icon")
+        require(app + "embedded.mobileprovision" not in names, "expected an unsigned build")
+        exe = z.getinfo(app + p["CFBundleExecutable"])
+        require((exe.external_attr >> 16) & 0o111, "lost executable mode")
+        data = z.read(exe)
+        magic, cpu, _, kind, commands = struct.unpack_from("<5I", data)
+        require((magic, cpu, kind) == (0xFEEDFACF, 0x0100000C, 2), "not arm64 Mach-O executable")
+        offset, target = 32, None
+        for _ in range(commands):
+            cmd, size = struct.unpack_from("<2I", data, offset)
+            require(8 <= size <= len(data)-offset, "bad load command")
+            if cmd == 0x32:
+                target = struct.unpack_from("<2I", data, offset+8)
+            offset += size
+        require(target == (2, 17 << 16), "unexpected Mach-O platform or minimum system")
+        source = Path(__file__).resolve().parents[1] / "App/Resources/SignalRun.m4a"
+        require(z.read(app + "SignalRun.m4a") == source.read_bytes(), "missing or stale audio")
+        actions = json.loads(z.read(app + "Metadata.appintents/extract.actionsdata"))["actions"]
+        require({"NextCheckpointIntent", "PreviousCheckpointIntent", "DropCheckpointIntent"} <= set(actions),
+                "missing shortcut metadata")
+        print(f"{p['CFBundleDisplayName']} {p['CFBundleShortVersionString']} ({p['CFBundleVersion']})")
+        print(f"arm64 device, iOS {p['MinimumOSVersion']}+, {p['DTSDKName']}, {len(actions)} shortcuts")
+        print("IPA SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+if __name__ == "__main__":
+    verify(Path(sys.argv[1]))

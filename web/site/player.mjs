@@ -9,7 +9,7 @@ const base = 'checkpoints/v2/';
 const history = [];
 const inMemory = new Map();
 let current = demo, points = [], editor, url, dragging = false, lastCue = -2;
-let mediaSupport = false, switchID = 0, repeat = true, loading = true;
+let mediaSupport = false, switchID = 0, repeat = true;
 let filesLoaded = false;
 const defaultFileHint = $('file-status').textContent;
 
@@ -117,7 +117,7 @@ function refresh(time=audio.currentTime||0) {
   $('total').textContent=format(Math.round(current.duration),false);
   $('seek').max=current.duration;
   if(!dragging) $('seek').value=time;
-  $('seek').setAttribute('aria-valuetext',format(time)+' of '+format(current.duration,false));
+  $('seek').setAttribute('aria-valuetext',format(time)+' of '+format(Math.round(current.duration),false));
   const i=cueAt(time,points);
   if(i!==lastCue){
     lastCue=i;
@@ -203,7 +203,7 @@ function choose(track,play=false) {
   current=track;
   url=track===demo?null:URL.createObjectURL(track.blob);
   repeat=!!read('repeat/'+track.key,track===demo);
-  audio.loop=repeat;loading=true;
+  audio.loop=repeat;
   audio.src=url||'SignalRun.m4a';
   audio.load();
   if(old)URL.revokeObjectURL(old);
@@ -212,7 +212,8 @@ function choose(track,play=false) {
   points=normalize(read('marks/'+track.key,track===demo?demoCues:[]),track.duration);
   setInfo();renderCues();updatePlay();
   if(play)start();
-  note(track===demo?'Press Play, then try Next on your wheel.':'Ready to play · audio stays on this device');
+  note(track===demo?(play?'Try Next for the drums at 0:16.':'Press Play, then try Next on your wheel.') :
+       (play?'Playing from this device':'Ready to play · audio stays on this device'));
 }
 
 // Only local browser storage is used. No file or song name goes to a server.
@@ -228,15 +229,26 @@ async function dbAction(op, value) {
   const db=await dbPromise;
   if(!db)throw Error('Storage unavailable');
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('recordings',op==='getAll'?'readonly':'readwrite');
+    const tx=db.transaction('recordings',op.startsWith('get')?'readonly':'readwrite');
     const store=tx.objectStore('recordings');
     const request=value===undefined?store[op]():store[op](value);
     tx.oncomplete=()=>resolve(request.result);
     tx.onerror=tx.onabort=()=>reject(tx.error||Error('Storage unavailable'));
   });
 }
-const filesReady = dbAction('getAll').then(rows=>{
-  for(const row of rows) if(row.blob instanceof Blob&&row.duration>0) tracks.push(row);
+// Some WebKit data stores reject File / Blob objects during structured
+// cloning. Store ordinary bytes and rebuild one object URL per selected song.
+// Read one recording at a time to avoid loading all binary values at once.
+const filesReady = dbAction('getAllKeys').then(async keys=>{
+  for(const key of keys) {
+    const row=await dbAction('get',key);
+    if(!row||!(row.duration>0))continue;
+    if(row.bytes) {
+      row.blob=new Blob([row.bytes],{type:row.mime});
+      delete row.bytes;
+    }
+    if(row.blob instanceof Blob)tracks.push(row);
+  }
 }).catch(()=>storageWarning('Files are available for this session only. Browser storage is unavailable.'))
   .finally(()=>{filesLoaded=true;if($('library-sheet').open) renderTracks();});
 
@@ -321,7 +333,11 @@ $('audio-files').onchange=async event=>{
         let record=tracks.find(track=>track.key===key);
         if(!record) {
           record={key, title:file.name.replace(/\.[a-zA-Z0-9]{1,7}$/,'')||file.name, duration, blob:file,levels:await waveform(file,duration)};
-          try {await dbAction('put',record);}
+          try {
+            const {blob,...meta}=record;
+            const bytes=await file.arrayBuffer();
+            await dbAction('put',{...meta,bytes,mime:file.type||'audio/mpeg'});
+          }
           catch {
             record.transient=true;
             storageWarning('Browser storage is full or disabled. Keep this tab open for this audio.');
@@ -416,7 +432,6 @@ $('seek').oninput=event=>{dragging=true;refresh(Number(event.target.value));};
 $('seek').onchange=event=>{dragging=false;seek(Number(event.target.value));note('Moved to '+format(audio.currentTime));};
 $('seek').onpointercancel=()=>{dragging=false;refresh();};
 audio.onloadedmetadata=()=>{
-  loading=false;
   if(Number.isFinite(audio.duration)&&audio.duration>0)current.duration=audio.duration;
   refresh();updateMedia();
 };
@@ -429,7 +444,7 @@ audio.onended=()=>{
   if(i+1<tracks.length)choose(tracks[i+1],true);
   else note('End of queue · Press Play to restart');
 };
-audio.onerror=()=>{loading=false;note('Couldn’t open this audio. Reload in Safari or import another file.',true);};
+audio.onerror=()=>{note('Couldn’t open this audio. Reload in Safari or import another file.',true);};
 window.addEventListener('resize',()=>refresh());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){updatePlay();refresh();}});
 installMedia();choose(demo);
