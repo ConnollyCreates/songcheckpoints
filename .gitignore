@@ -10,6 +10,8 @@ DerivedData/
 xcuserdata/
 *.ipa
 xcodebuild.log
+simulator.log
+evidence/
 .DS_Store
 web/node_modules/
 web/test-results/

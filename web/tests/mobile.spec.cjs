@@ -105,6 +105,7 @@ function wavFile() {
 }
 for (const [name,total,file] of [
     ['My recording','0:10',wavFile()],
+    ['SignalSample','0:10',path.resolve(__dirname,'../../AppTests/SignalSample.mp3')],
     ['SignalRun','1:20',path.resolve(__dirname,'../../App/Resources/SignalRun.m4a')]
 ]) test('store and replay a user-selected file with its own cues: '+name,async({page})=>{
   await ready(page);

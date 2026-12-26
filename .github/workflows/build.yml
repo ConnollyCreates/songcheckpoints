@@ -12,10 +12,18 @@ jobs:
   logic-tests:
     name: Checkpoint logic tests
     runs-on: macos-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Run CheckpointCore tests
         run: swift test --package-path Packages/CheckpointCore
+      - name: Compare browser and Swift jump rules at timing boundaries
+        shell: bash
+        run: |
+          swiftc Packages/CheckpointCore/Sources/CheckpointCore/{JumpEngine,TimeFormat}.swift \
+            web/tests/parity/main.swift -o "$RUNNER_TEMP/checkpoint-cases"
+          "$RUNNER_TEMP/checkpoint-cases" | node web/tests/parity/compare.mjs
 
   webkit:
     name: Safari fallback in WebKit

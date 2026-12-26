@@ -26,7 +26,7 @@ Run repository commands from the repo root. Replace `<branch>` and `<run-id>` wi
 These commands come from the workflow. Successful iOS builds were confirmed on 2026-12-09 in ROM-2 (run 48400598071) and on the ROM-1 branch (manual run [48401981351](https://github.com/ConnollyCreates/songcheckpoints/actions/runs/48401981351)), both producing artifact `SongCheckpoints-unsigned-ipa`.
 
 - Local logic tests: `swift test --package-path Packages/CheckpointCore`.
-- `.github/workflows/build.yml` (`Build`) runs on push, pull request, and manual dispatch; both jobs use `macos-latest`.
+- `.github/workflows/build.yml` (`Build`) runs on push, pull request, and manual dispatch. All four jobs use `macos-latest`.
 - Cloud project generation: `brew install xcodegen` then `xcodegen generate`; `project.yml` is the source of truth.
 - Cloud unsigned device build: `xcodebuild build -project SongCheckpoints.xcodeproj -scheme SongCheckpoints -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""`.
 - The workflow packages `build/Build/Products/Release-iphoneos/SongCheckpoints.app` under `Payload/` into `SongCheckpoints-unsigned.ipa` and uploads `SongCheckpoints-unsigned-ipa` plus `xcodebuild-log` artifacts for Sideloadly/testing.
@@ -34,3 +34,19 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - To run CI manually: `gh workflow run build.yml --repo ConnollyCreates/songcheckpoints --ref <branch>`, find that commit's manual run with `gh run list --repo ConnollyCreates/songcheckpoints --branch <branch> --event workflow_dispatch`, then `gh run watch <run-id> --repo ConnollyCreates/songcheckpoints --exit-status` in the same agent run; manual dispatch does not execute the push-only release step.
 - Retrieve a successful build with `gh run download <run-id> --repo ConnollyCreates/songcheckpoints --name SongCheckpoints-unsigned-ipa` (verified in ROM-2).
 - If `gh` is missing in an agent run, a copy installed during ROM-1 may still be at `/tmp/rom-1-gh/bin` (use `PATH="$PATH:/tmp/rom-1-gh/bin" gh ...`); `/tmp` is cleared when WSL restarts.
+
+## iPhone and browser checks
+
+- On Ubuntu 26.04 under WSL the existing Swift 6.4.3 toolchain, local compatibility libraries above and `swift test --package-path Packages/CheckpointCore --build-system native --scratch-path <scratch>` passed all 50 tests.
+- For an unmodified Swift installation, `swift test --package-path Packages/CheckpointCore` is sufficient.
+- Run `xcodegen generate` then `bash scripts/test-iphone.sh` on a Mac with an iOS runtime, Node and Xcode. Supply `IPHONE_UDID` to use a specific simulator.
+- The script serves the site on Mac loopback port 48227 for Safari and WKWebView. Xcode saves logs and screenshots in the iPhone-simulator artifact.
+- The opt-in ten-minute background test uses `SC_LONG_TEST=1 bash scripts/test-iphone.sh` or a push with `[background-test]` in its commit message.
+- The alternate simulator run uses `SC_OTHER_IPHONE=1` or a push containing `[second-iphone]` to select an older installed runtime.
+- Check a downloaded artifact with `python3 scripts/verify-ipa.py SongCheckpoints-unsigned.ipa` in the corresponding checkout. Compare the printed SHA-256 with the packaging job.
+- Preview from the repo with `node web/tests/preview.cjs` and open `http://127.0.0.1:48226/`. The server binds to loopback only.
+- In `web`, run `npm ci --ignore-scripts`, `npx playwright install webkit chromium` and `npm test` on a Mac. The Playwright WebKit media backend on Windows can reject even valid Blob URLs. Use Chromium on Windows and WebKit on macOS or iOS for file playback.
+- The parity check compiles JumpEngine.swift, TimeFormat.swift and web/tests/parity/main.swift together, then pipes the generator output to `node web/tests/parity/compare.mjs`. All 150,000 comparisons passed locally.
+- AppTests/SignalSample.mp3 is the 10-second test-only MP3 excerpt of the bundled original recording starting at 0:16. PlaybackTests creates its WAV variant in a temporary directory.
+- The iOS tests use an explicit WKWebView completion handler. The same call with two `in:` labels and no completion selected a synchronous Swift Void overload in Xcode 26.6.
+- On hosted simulators with neither a Now Playing panel nor a media control in the controls gallery, report the missing system test as skipped. Never record a simulated callback as a wheel press.

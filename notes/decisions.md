@@ -8,3 +8,15 @@
 - Keep trigger modes A (remote-command handlers), B (clone queue + skip detection), and A+B (current default) until the parked-car test selects the approach; Siri/Shortcuts remain available for testing.
 - Remote handlers may not fire while the system music player plays, and iOS may suspend the app when locked; `docs/TEST_PLAN.md` supplies the real-device evidence, not a passing build.
 - A one-time Pro unlock is planned; no ads and no subscription. This is a product decision, not a claim that purchasing is implemented.
+
+## iPhone 0.2 testing
+
+- Keep Songs and Playlists as the primary library. Request Media & Apple Music permission only when the user chooses access.
+- The bundled Signal Run fixture is an original instrumental test recording with transitions at 16, 32, 48 and 64 seconds. Only this fixture loops by default.
+- Use direct AVPlayer playback for the fixture, unprotected imported audio and usable unprotected library assets. Keep protected songs on Apple’s application queue.
+- Register remote handlers for direct playback and show the observed route, source and jump count. Try a parked locked-device test before making wheel or background claims.
+- Direct files are stored in Application Support using a content identifier. A matching file imported later can recover saved checkpoints. USB file sharing exposes the Documents directory only.
+- A Music startup watchdog gets one retry opportunity. Observed playback, a pause, an interruption or a newer request invalidates that opportunity.
+- A static browser fallback can play the same fixture and locally imported recordings. Browser storage is separate from SwiftData and cannot read the Apple Music library.
+- Fetch the whole small fixture as an audio/mp4 Blob for hosts without byte-range support. Use HTTP playback as the fallback when the browser cannot decode Blob media.
+- Rebuild imported audio from IndexedDB bytes after reload. Some WebKit data stores cannot persist File objects directly.

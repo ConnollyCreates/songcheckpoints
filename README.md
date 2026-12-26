@@ -1,63 +1,46 @@
 # Song Checkpoints
 
-Save the moments in a song you care about (the drop, the chorus, a choreography cue) and jump between them with your **steering wheel**, **AirPods**, **Siri**, or the in-app buttons.
+Save moments inside a song and return to them with Next and Previous. This iPhone test build (0.2.0, iOS 17+) has an offline wheel test, Files playback and an Apple Music library player. Try the controls while parked.
 
-**Status: test build (v0.1).** The core question (can a steering-wheel Next press be turned into a checkpoint jump while Apple Music plays?) can only be answered on a real iPhone in a real car. This build is a working app *plus* a test harness that records exactly what iOS does. One car session tells us which approach v1 ships with. See [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md).
+## First minute
 
----
+1. Open **Checkpoints → Library → Signal Run**. This original 80-second recording starts immediately without a subscription, network or Music permission.
+2. While it plays, press **Next** twice within the opening seconds. Listen for drums at **0:16** and marimba at **0:32**. Press **Previous** within two seconds to return to **0:16**. The other cues are at **0:48** and **1:04**. The recording repeats.
+3. Try the same sequence with the phone’s Now Playing controls and then with the steering wheel. Look for **remote** in Now Playing and a rising **Jumps received** count. The [parked test](docs/TEST_PLAN.md) explains what to check if there is no jump.
+4. Tap **Drop Checkpoint** to mark a new spot. The default saves 0.3 seconds before the tap. Tap a row to play it, or its sliders to edit the name and timing. The top-left expand button opens larger controls and keeps the display awake while playing.
 
-## Install it on your iPhone (Windows, free Apple ID)
+## Install from a Windows PC
 
-No Mac and no $99 developer account needed for testing.
+1. **Get the right IPA.** For branch testing, open the matching [Build workflow](https://github.com/ConnollyCreates/songcheckpoints/actions/workflows/build.yml), download the **SongCheckpoints-unsigned-ipa** artifact and extract the outer ZIP. Keep the IPA intact. The [test-build release](https://github.com/ConnollyCreates/songcheckpoints/releases/tag/test-build) only changes on a push to `v1-test-harness` and can be older.
+2. **Prepare the PC.** Review the [Sideloadly Windows instructions](https://sideloadly.io/) and its [FAQ](https://sideloadly.io/faq). Use the desktop versions of [iTunes for Windows x64](https://www.apple.com/itunes/download/win64) and iCloud specified by the vendor. Use third-party signing software only if you trust it.
+3. **Connect by USB.** Unlock the iPhone, tap **Trust** on your own computer’s prompt and confirm that iTunes sees it. Select the phone in Sideloadly, drag the IPA into the window and use Apple ID signing. Click **Start**. Enter Apple Account details and verification codes locally only.
+4. **Allow the build.** On the phone enable [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) under **Settings → Privacy & Security** after the install attempt. Restart and confirm when asked. Under **Settings → General → VPN & Device Management**, trust only the developer profile matching your own Apple Account. Retry installation if needed. Keep internet access for verification.
+5. A free [personal team](https://developer.apple.com/help/account/basics/about-your-developer-account) signature lasts seven days. Re-sign with the same account and bundle ID. Removing the app removes its local data. If needed, [AltServer for Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) offers a [Shift-click Sideload .ipa command](https://faq.altstore.io/release-notes/altserver).
 
-1. **Get the app file.** Open the repo's [**Releases → test-build**](../../releases/tag/test-build) and download `SongCheckpoints-unsigned.ipa`. Every push rebuilds it automatically on a cloud Mac (GitHub Actions).
-2. **Install the tools on your PC:**
-   - **iTunes from [apple.com/itunes](https://www.apple.com/itunes/download/win64)**. Sideloadly needs this version, not the Microsoft Store one.
-   - **[Sideloadly](https://sideloadly.io)**.
-3. **Plug in your iPhone** with a cable. Tap *Trust This Computer* on the phone.
-4. **In Sideloadly:** drag in the `.ipa`, type your Apple ID, click **Start**, and enter your password and 2FA code when asked.
-5. **On the iPhone:**
-   - Settings → Privacy & Security → **Developer Mode** → On (the phone restarts).
-   - Settings → General → **VPN & Device Management** → tap your Apple ID → **Trust**.
-6. **Every 7 days** the free signature expires. Re-run Sideloadly with the newest `.ipa` (or turn on its auto-refresh).
+## Use your own recording
 
-### First run
-1. In the **Music** app, add a few songs you know well to your **Library** (the + button). Settings → Music → **Sync Library** must be on.
-2. Open **Checkpoints** → **Library** → *Allow Library Access* → tap a song.
-3. On **Now Playing**, tap **Drop Checkpoint** at each moment you want to jump to. Tap a checkpoint to fine-tune it (±1s / ±0.1s, with instant replay).
-4. Press **Next** on your wheel, AirPods, or lock screen, or say **"Hey Siri, next drop in Checkpoints."**
+- **Music library** — Open Songs or Playlists, allow Media & Apple Music access and choose a song already in your library. Confirm it can play in Music first. Protected songs use Apple’s application queue player. Keep Checkpoints on screen for this test. Playable unprotected assets may use direct audio.
+- **Files** — Open **Library → Files → Import from Files**. Choose an unprotected MP3, M4A or WAV. For a wired transfer, put the file in the app’s Documents folder via [Apple file sharing](https://support.apple.com/en-us/120403), then browse to **On My iPhone → Checkpoints** in the picker. Importing creates a private copy. Removing it leaves the original and saved times intact. Import the same recording again to recover its marks.
+- **Browser fallback** — Open the web player in Safari. Tap Play, then Next, or import a recording through Library. Keep that tab open. The browser uses its own local storage. It cannot read the Music subscription library or share checkpoint data with the native app. Use normal browsing if you want to keep recordings.
 
----
+## What to test
 
-## How it works
+[Apple’s external event guidance](https://developer.apple.com/documentation/mediaplayer/handling-external-player-events-notifications) explains how Now Playing dispatches controls. The direct player uses AVPlayer, a playback audio session, background audio and registered media commands. A steering-wheel press must reach the phone’s active media player. This build has no separate CarPlay dashboard app.
 
-| Piece | What it does |
-|---|---|
-| `Packages/CheckpointCore` | Pure Swift logic with unit tests: what Next/Previous should do (`JumpEngine`), rapid double-presses (`PressPredictor`), and spotting when iOS handled a button itself (`SkipDetector`). |
-| `App/Player/PlayerService.swift` | Plays songs through Apple's *application queue player* and turns button presses into checkpoint jumps. |
-| `App/Player/CheckpointIntents.swift` | Siri / Shortcuts / Back Tap actions: Next Drop, Previous Drop, Drop Checkpoint. |
-| `App/Support/DiagnosticsLog.swift` | The **Test Log** tab: every button event, jump, queue change, interruption, and a 5-second heartbeat that shows if iOS suspended the app. |
+For the [Apple Music application queue](https://developer.apple.com/documentation/mediaplayer/mpmusicplayercontroller/applicationqueueplayer), iOS may process the skip itself. **Settings → Apple Music wheel test** offers three experiments.
 
-### The three steering-wheel approaches (Settings → Steering-wheel test)
+| Mode | Behavior | Evidence |
+| --- | --- | --- |
+| A | Register for remote commands with one queue entry | `REMOTE` followed by `JUMP` |
+| B | Queue identical copies and detect system transitions | `DETECT` followed by `JUMP` |
+| A+B | Try both methods, the default | Inspect which entry precedes `JUMP` |
 
-- **A: our button handlers.** The app registers its own Next/Previous handlers. Apple's forums suggest iOS may ignore these while its music player is playing, so this is the approach most likely to fail.
-- **B: clone queue.** The same song is queued many times. A wheel Next makes iOS jump to an identical copy, and the app instantly seeks that copy to your next checkpoint. Expect a short glitch.
-- **Siri / Back Tap.** These don't depend on the music player at all, so they're the backup if A and B both fail.
-
-The default, **A+B**, runs both at once, and the Test Log shows which one actually fired.
-
-### Why not MusicKit (yet)?
-MusicKit, Apple's modern music API, needs the paid Apple Developer Program. This build uses the older MediaPlayer framework, which plays songs in your Library for free and is the same player the steering-wheel question is about. When you enroll ($99/yr), we can add Apple Music catalog search, TestFlight, and the App Store.
-
----
+The direct player always uses its own handlers. Apple Music queue changes can be audible. iOS can coalesce presses, collapse repeated entries or suspend the app. With an active session, try **“Next drop in Checkpoints”**, **“Previous drop in Checkpoints”** or **“Mark this in Checkpoints”** through Siri. Checkpoints never jumps to a saved cue on a timer.
 
 ## Development
 
-- **Logic tests:** `swift test --package-path Packages/CheckpointCore` (works on macOS or Linux).
-- **Cloud build:** `.github/workflows/build.yml` runs the tests, generates the Xcode project with [XcodeGen](https://github.com/yonaskolb/XcodeGen), builds an unsigned iPhone app, and publishes it to the `test-build` release.
-- **On a Mac:** `brew install xcodegen && xcodegen generate && open SongCheckpoints.xcodeproj`.
-
-## Road to v1
-1. **Now:** car test → pick the trigger approach that works (A, B, or Siri-first).
-2. **v0.2:** remove the losing approaches, polish song-to-song playback, add a lock-screen-friendly "driving mode" screen.
-3. **v1:** enroll in the Apple Developer Program → TestFlight → MusicKit catalog search → iCloud sync → App Store.
+- Run `swift test --package-path Packages/CheckpointCore` on Linux or macOS.
+- On a Mac with Xcode, XcodeGen and Node, run `xcodegen generate` and `bash scripts/test-iphone.sh`. Set `SC_LONG_TEST=1` for the additional ten-minute background test. The script serves the web assets on loopback for the iOS WebKit test.
+- For a local browser preview, run `cd web` then `npm run preview`. For browser tests run `npm ci --ignore-scripts`, `npx playwright install webkit chromium`, then `npm test`. The CI WebKit job uses macOS media decoders.
+- The static site consists of the files in `web/site` and a copy of `App/Resources/SignalRun.m4a` in the same output directory. The site makes no audio upload requests.
+- [Build](.github/workflows/build.yml) tests the core, WebKit, the iPhone simulator and a separate arm64 release binary. `python3 scripts/verify-ipa.py SongCheckpoints-unsigned.ipa` checks the payload. See [build notes](notes/commands.md). Simulator results cannot certify a physical steering wheel, an Apple Music account or device signing.

@@ -143,6 +143,67 @@ final class PlaybackTests: XCTestCase {
     }
 
     @MainActor
+    func testRemoteOnMP3AndWAVAndReimportUnderNewName() async throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let sample = try XCTUnwrap(Bundle(for: PlaybackTests.self)
+            .url(forResource: "SignalSample", withExtension: "mp3"))
+        let wav = folder.appendingPathComponent("SignalSample.wav")
+        try makeWaveFile(from: sample, to: wav)
+        let store = AudioFiles(directory: folder.appendingPathComponent("imports"))
+        let first = try await store.importFile(sample)
+        let second = try await store.importFile(wav)
+        XCTAssertEqual(first.title, second.title)
+        XCTAssertNotEqual(first.key, second.key)
+        let service = PlayerService.shared
+        service.play(songs: [.file(first), .file(second)])
+        defer { service.stopSession() }
+        try await eventually("MP3 playback") { service.isPlaying && service.position > 0.1 }
+        service.togglePlayPause()
+        for mark in [3.0, 6.0] {
+            service.scrub(to: mark + 0.3)
+            _ = try XCTUnwrap(service.dropCheckpoint(source: .app))
+        }
+        XCTAssertEqual(service.checkpointTimes, [3, 6])
+        service.scrub(to: 0)
+        let next = try XCTUnwrap(service.remote.handler(for: MPRemoteCommandCenter.shared().nextTrackCommand))
+        XCTAssertEqual(next(nil), .success)
+        try await eventually("MP3 jumped to 3") { abs(service.direct.currentTime().seconds - 3) < 0.12 }
+        XCTAssertEqual(next(nil), .success)
+        try await eventually("MP3 jumped to 6") { abs(service.direct.currentTime().seconds - 6) < 0.12 }
+        service.skipSong(by: 1)
+        try await eventually("WAV playback") {
+            service.currentSong?.key == second.key && service.isPlaying && service.position > 0.1
+        }
+        XCTAssertTrue(service.checkpointTimes.isEmpty)
+        _ = next(nil) // an old MP3 command must never jump the new WAV
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertTrue(service.isPlaying)
+        XCTAssertEqual(service.remoteCount, 2)
+        service.stopSession()
+        try store.remove(first)
+        let renamed = folder.appendingPathComponent("Different name.mp3")
+        try fm.copyItem(at: sample, to: renamed)
+        let restored = try await store.importFile(renamed)
+        XCTAssertEqual(restored.key, first.key)
+        service.play(songs: [.file(restored)])
+        XCTAssertEqual(service.checkpointTimes, [3, 6])
+        for point in service.checkpointRecords { CheckpointStore.delete(point) }
+        service.reloadCheckpoints()
+    }
+
+    private func makeWaveFile(from source: URL, to destination: URL) throws {
+        let audio = try AVAudioFile(forReading: source)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: audio.processingFormat,
+                                                  frameCapacity: AVAudioFrameCount(audio.length)))
+        try audio.read(into: buffer)
+        let output = try AVAudioFile(forWriting: destination, settings: audio.processingFormat.settings)
+        try output.write(from: buffer)
+    }
+
+    @MainActor
     func testPausedScrubDoesNotInventElapsedPlayback() async throws {
         let service = PlayerService.shared
         service.playDemo()

@@ -33,6 +33,8 @@ def verify(path):
         require(p["NSAppleMusicUsageDescription"].strip(), "missing permission description")
         require(p.get("CFBundleIcons") and app + "Assets.car" in names, "missing app icon")
         require(app + "NowPlaying.png" in names, "missing Now Playing artwork")
+        require(not any(n.endswith("SignalSample.mp3") or ".xctest/" in n for n in names),
+                "test-only fixture or bundle in device app")
         require(app + "embedded.mobileprovision" not in names, "expected an unsigned build")
         exe = z.getinfo(app + p["CFBundleExecutable"])
         require((exe.external_attr >> 16) & 0o111, "lost executable mode")
