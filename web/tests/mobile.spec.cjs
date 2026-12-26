@@ -36,6 +36,43 @@ test('actual audio, paused seeks, double press, wrap and resume',async({page})=>
   await page.locator('#play').tap();
   await playing(page);
 });
+test('prepares the whole wheel test for seeking with a non-streaming host',async({page})=>{
+  await ready(page);
+  await expect.poll(()=>page.locator('audio').evaluate(a=>a.src.startsWith('blob:') && a.readyState>0)).toBe(true);
+  const format=await page.locator('audio').evaluate(async a=>(await fetch(a.src)).headers.get('content-type'));
+  expect(format).toBe('audio/mp4');
+  await page.locator('#play').tap();
+  await playing(page);
+  await page.locator('#next').tap();
+  await expect.poll(()=>elapsed(page)).toBeGreaterThanOrEqual(15.98);
+});
+test('falls back to the stream if the local media source fails',async({page})=>{
+  await ready(page);
+  await page.locator('audio').evaluate(a=>{ a.src='missing-local-audio.m4a'; a.load(); });
+  await expect.poll(()=>page.locator('audio').evaluate(a=>a.src.endsWith('SignalRun.m4a') && a.readyState>0)).toBe(true);
+  await page.locator('#play').tap();
+  await playing(page);
+});
+test('media session callbacks act on the audio element',async({page})=>{
+  await page.addInitScript(()=>{
+    const handlers=new Map();
+    Object.defineProperty(navigator,'mediaSession',{value:{setActionHandler(name,fn){handlers.set(name,fn)}}});
+    window.command=(name,event)=>handlers.get(name)(event);
+  });
+  await page.reload();await ready(page);
+  await page.locator('#play').tap();await playing(page);
+  await page.evaluate(()=>{ window.command('pause'); window.command('nexttrack');window.command('nexttrack'); });
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(32,1);
+  await page.evaluate(()=>window.command('previoustrack'));
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(16,1);
+  await expect(page.locator('#status')).toContainText('Remote');
+  await page.evaluate(()=>window.command('seekto',{seekTime:11}));
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(11,1);
+  await page.evaluate(()=>window.command('play'));
+  await playing(page);
+  await page.evaluate(()=>window.command('stop'));
+  await expect.poll(()=>elapsed(page)).toBeCloseTo(0,1);
+});
 test('drop, name, nudge, preview, persist, delete and restore',async({page})=>{
   await ready(page);
   await page.locator('#drop').tap();

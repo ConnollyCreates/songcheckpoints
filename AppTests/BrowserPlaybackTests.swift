@@ -19,7 +19,7 @@ final class BrowserPlaybackTests: XCTestCase {
         let local = try XCTUnwrap(URL(string: "http://127.0.0.1:48227/"))
         browser.load(URLRequest(url: local))
         try await waitUntilLoaded(browser)
-        let result = try await browser.callAsyncJavaScript("""
+        let result = try await run(browser, """
             const wait = async (condition) => {
               for(let i=0;i<160;i++){
                 if(condition())return;
@@ -47,29 +47,48 @@ final class BrowserPlaybackTests: XCTestCase {
             await wait(()=>audio.currentTime<0.05);
             get('next').click();
             await wait(()=>Math.abs(audio.currentTime-21)<0.05);
+            window.beforeReload=true;
             return get('cues').textContent;
-            """, arguments: [:], in: nil, in: .page)
-        XCTAssertTrue((result as? String)?.contains("0:21.0") == true)
+            """)
+        XCTAssertTrue(result.contains("0:21.0"), result)
         browser.reload()
-        try await Task.sleep(for: .milliseconds(350))
         try await waitUntilLoaded(browser)
-        let saved = try await browser.callAsyncJavaScript("""
+        let saved = try await run(browser, """
             document.getElementById('library').click();
             for(let i=0;i<80;i++){
               const choice=Array.from(document.querySelectorAll('.pick-track')).find(e=>e.textContent.includes('iOS recording'));
-              if(choice){choice.click();return document.getElementById('cues').textContent;}
+              if(choice){
+                choice.click();
+                const audio=document.querySelector('audio');
+                for(let k=0;k<100;k++){
+                  if(!audio.paused && audio.currentTime>0.1) return document.getElementById('cues').textContent;
+                  await new Promise(resolve=>setTimeout(resolve,100));
+                }
+                return 'Saved recording did not play';
+              }
               await new Promise(resolve=>setTimeout(resolve,100));
             }
             return 'Recording missing after reload';
-            """, arguments: [:], in: nil, in: .page)
-        XCTAssertTrue((saved as? String)?.contains("0:21.0") == true, String(describing: saved))
+            """)
+        XCTAssertTrue(saved.contains("0:21.0"), saved)
+    }
+
+    // The overload with two 'in:' labels has a default completion handler.
+    // Pass an explicit one so Swift never picks the synchronous Void result.
+    @MainActor
+    private func run(_ browser: WKWebView, _ script: String) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            browser.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+                continuation.resume(with: result.map { $0 as? String ?? "Not a string" })
+            }
+        }
     }
 
     @MainActor
     private func waitUntilLoaded(_ browser: WKWebView) async throws {
         for _ in 0..<150 {
             let ready = try? await browser.evaluateJavaScript(
-                "typeof document.getElementById('drop')?.onclick === 'function' && document.readyState === 'complete'")
+                "!window.beforeReload && typeof document.getElementById('drop')?.onclick === 'function' && document.readyState === 'complete'")
             if ready as? Bool == true { return }
             try await Task.sleep(for: .milliseconds(100))
         }

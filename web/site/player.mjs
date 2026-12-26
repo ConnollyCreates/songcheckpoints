@@ -10,7 +10,7 @@ const history = [];
 const inMemory = new Map();
 let current = demo, points = [], editor, url, dragging = false, lastCue = -2;
 let mediaSupport = false, switchID = 0, repeat = true;
-let filesLoaded = false;
+let filesLoaded = false, requestPlayback = false, demoLoaded = false;
 const defaultFileHint = $('file-status').textContent;
 
 function storageWarning(message) {
@@ -152,6 +152,8 @@ function updatePlay() {
 }
 function start() {
   const ticket=switchID;
+  requestPlayback=true;
+  if(current===demo&&!demoLoaded)return;
   if(audio.error){audio.load();}
   if(audio.ended)audio.currentTime=0;
   const promise=audio.play();
@@ -169,7 +171,7 @@ function toggle() {
   if(audio.paused){
     start();
     note(current===demo&&audio.currentTime<15?'Try Next for the drums at 0:16.':'Playing from '+format(audio.currentTime));
-  }else{audio.pause();note('Paused at '+format(audio.currentTime));}
+  }else{requestPlayback=false;audio.pause();note('Paused at '+format(audio.currentTime));}
 }
 function jump(forward,source='Screen') {
   const time=audio.currentTime;
@@ -189,19 +191,31 @@ function installMedia() {
   const n=bind('nexttrack',()=>jump(true,'Remote')), p=bind('previoustrack',()=>jump(false,'Remote'));
   mediaSupport=n&&p;
   bind('play',()=>{start();note('Remote · Play');});
-  bind('pause',()=>{audio.pause();note('Remote · Pause');});
-  bind('stop',()=>{audio.pause();seek(0);note('Remote · Stop');});
+  bind('pause',()=>{requestPlayback=false;audio.pause();note('Remote · Pause');});
+  bind('stop',()=>{requestPlayback=false;audio.pause();seek(0);note('Remote · Stop');});
   bind('seekto',info=>{seek(info.seekTime);note('Remote · Seek');});
   if(!n)bind('seekforward',()=>jump(true,'Remote'));
   if(!p)bind('seekbackward',()=>jump(false,'Remote'));
 }
 function choose(track,play=false) {
-  switchID++;
+  const ticket=++switchID;
+  requestPlayback=play;
   if($('edit-sheet').open) $('edit-sheet').close();
   audio.pause();
   const old=url;
   current=track;
-  url=track===demo?null:URL.createObjectURL(track.blob);
+  // Fetch the small demo once. An authenticated host may ignore
+  // Range and return application/octet-stream, so give WebKit the
+  // complete recording with a known MIME type before the first seek.
+  const waiting=track===demo&&!demoLoaded;
+  for(const id of ['play','next','previous','drop','seek'])$(id).disabled=waiting;
+  $('cues').inert=waiting;
+  if(waiting){
+    note('Opening the wheel test…');
+    demoReady.then(()=>{if(switchID===ticket)choose(track,requestPlayback);});
+    return;
+  }
+  url=track.blob?URL.createObjectURL(track.blob):null;
   repeat=!!read('repeat/'+track.key,track===demo);
   audio.loop=repeat;
   audio.src=url||'SignalRun.m4a';
@@ -444,7 +458,37 @@ audio.onended=()=>{
   if(i+1<tracks.length)choose(tracks[i+1],true);
   else note('End of queue · Press Play to restart');
 };
-audio.onerror=()=>{note('Couldn’t open this audio. Reload in Safari or import another file.',true);};
+audio.onerror=()=>{
+  if(current===demo&&url){
+    // A few desktop media backends accept HTTP sources only.
+    const old=url;
+    url=null;
+    audio.src='SignalRun.m4a';
+    audio.load();
+    URL.revokeObjectURL(old);
+    if(requestPlayback)start();
+    return;
+  }
+  note('Couldn’t open this audio. Reload in Safari or import another file.',true);
+};
+async function prepareDemo(){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+    const response=await fetch('SignalRun.m4a',{signal:controller.signal});
+    if(!response.ok)return;
+    const bytes=await response.arrayBuffer();
+    if(bytes.byteLength>1024 && String.fromCharCode(...new Uint8Array(bytes,4,4))==='ftyp'){
+      demo.blob=new Blob([bytes],{type:'audio/mp4'});
+    }
+  }catch{
+    // Use the HTTP media element directly if fetch is unavailable.
+  }finally{
+    clearTimeout(timeout);
+    demoLoaded=true;
+  }
+}
+const demoReady=prepareDemo();
 window.addEventListener('resize',()=>refresh());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){updatePlay();refresh();}});
 installMedia();choose(demo);

@@ -6,6 +6,37 @@ import SwiftData
 
 final class PlaybackTests: XCTestCase {
     @MainActor
+    func testShortcutSessionGateAndAllThreeActions() async throws {
+        let service = PlayerService.shared
+        service.stopSession()
+        do {
+            _ = try await NextCheckpointIntent().perform()
+            XCTFail("A shortcut with no active track must explain how to start")
+        } catch {
+            XCTAssertFalse(error.localizedDescription.isEmpty)
+        }
+        service.playDemo()
+        defer { service.stopSession() }
+        try await eventually("start for shortcuts") { service.isPlaying }
+        service.togglePlayPause()
+        _ = try await NextCheckpointIntent().perform()
+        _ = try await NextCheckpointIntent().perform()
+        try await eventually("second cue via shortcut") {
+            abs(service.direct.currentTime().seconds - 32) < 0.04
+        }
+        _ = try await PreviousCheckpointIntent().perform()
+        try await eventually("first cue via shortcut") {
+            abs(service.direct.currentTime().seconds - 16) < 0.04
+        }
+        service.scrub(to: 7.3)
+        _ = try await DropCheckpointIntent().perform()
+        let added = try XCTUnwrap(service.checkpointRecords.first { abs($0.time - 7) < 0.02 })
+        CheckpointStore.delete(added)
+        service.reloadCheckpoints()
+        XCTAssertEqual(service.checkpointTimes, [16, 32, 48, 64])
+    }
+
+    @MainActor
     private func eventually(_ label: String, timeout: Double = 12, _ condition: () -> Bool,
                             file: StaticString = #filePath, line: UInt = #line) async throws {
         let start = Date()

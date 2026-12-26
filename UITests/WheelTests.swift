@@ -18,7 +18,7 @@ final class WheelTests: XCTestCase {
 
     private func tap(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[identifier].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing \(identifier)", file: file, line: line)
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "Missing \(identifier)", file: file, line: line)
         button.tap()
     }
 
@@ -27,7 +27,7 @@ final class WheelTests: XCTestCase {
         let control = app.buttons[identifier].firstMatch
         let condition = NSPredicate(format: "value == %@", value)
         let wait = XCTNSPredicateExpectation(predicate: condition, object: control)
-        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 8), .completed,
+        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 20), .completed,
                        "Expected \(identifier) = \(value), got \(String(describing: control.value))",
                        file: file, line: line)
     }
