@@ -7,6 +7,11 @@ http.createServer((req,res)=>{
   const file=name==='SignalRun.m4a'?path.resolve(__dirname,'../../App/Resources/SignalRun.m4a'):path.join(root,name);
   if(!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return}
   const data=fs.readFileSync(file);
+  if(process.env.SC_WHOLE_FILE==='1' && name==='SignalRun.m4a') {
+    res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':data.length});
+    res.end(data);
+    return;
+  }
   const range=/bytes=(\d+)-(\d*)/.exec(req.headers.range||'');
   const headers={'Content-Type':types[path.extname(name)]||'application/octet-stream','Accept-Ranges':'bytes','Cache-Control':'no-cache'};
   if(range){

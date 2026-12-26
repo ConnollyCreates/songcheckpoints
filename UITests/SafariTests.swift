@@ -1,0 +1,73 @@
+#if targetEnvironment(simulator)
+import XCTest
+
+/// Open the unmodified site in the simulator's Safari application. The
+/// loopback server has the same MIME and range behavior as static hosting.
+/// All interactions use accessibility elements and real simulated taps.
+final class SafariTests: XCTestCase {
+    @MainActor
+    func testTapToSeekAndPlayInSafari() throws {
+        continueAfterFailure = false
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:48227/"))
+        safari.open(url)
+        defer { safari.terminate() }
+        let web = safari.webViews.firstMatch
+
+        func evidence(_ name: String) {
+            let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            item.name = name
+            item.lifetime = .keepAlways
+            add(item)
+        }
+
+        // Some fresh simulators show Safari's first-run information sheet.
+        for _ in 0..<3 {
+            if web.buttons["Next checkpoint"].firstMatch.waitForExistence(timeout: 6) { break }
+            let welcome = safari.buttons.matching(
+                NSPredicate(format: "label IN {'Continue', 'Not Now', 'No Thanks'}")
+            ).firstMatch
+            if welcome.exists && welcome.isHittable { welcome.tap() }
+        }
+
+        func tap(_ name: String, line: UInt = #line) throws {
+            let button = web.buttons[name].firstMatch
+            guard button.waitForExistence(timeout: 12) else {
+                evidence("Safari missing \(name)")
+                print(safari.debugDescription)
+                XCTFail("Missing Safari button \(name)", line: line)
+                return
+            }
+            button.tap()
+        }
+
+        func verifyJump(_ target: String, line: UInt = #line) {
+            let label = NSPredicate(format: "label CONTAINS[c] 'Screen' AND label CONTAINS[c] %@", target)
+            guard web.staticTexts.matching(label).firstMatch.waitForExistence(timeout: 8) else {
+                evidence("Safari missed \(target)")
+                print(safari.debugDescription)
+                XCTFail("The onscreen jump did not reach \(target)", line: line)
+                return
+            }
+        }
+
+        evidence("Safari player")
+        try tap("Next checkpoint")
+        verifyJump("Drums")
+        try tap("Next checkpoint")
+        verifyJump("Marimba")
+        try tap("Previous checkpoint")
+        verifyJump("Drums")
+        try tap("Play")
+        let pause = web.buttons["Pause"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 15))
+        evidence("Safari playback")
+        pause.tap()
+        XCTAssertTrue(web.buttons["Play"].firstMatch.waitForExistence(timeout: 10))
+        try tap("Library")
+        XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Import from Files'"))
+            .firstMatch.waitForExistence(timeout: 8) || web.buttons["Import from Files"].firstMatch.exists)
+        evidence("Safari Files")
+    }
+}
+#endif

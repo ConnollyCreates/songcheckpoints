@@ -52,6 +52,28 @@ final class WheelTests: XCTestCase {
     }
 
     @MainActor
+    func testLargeControlsKeepTheSameSession() throws {
+        tap("wheelTest")
+        expect("playPause", value: "Playing")
+        tap("playPause")
+        expect("playPause", value: "Paused")
+        tap("Large controls")
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 16))
+        tap("jumpForward")
+        expect("jumpForward", value: "0:16")
+        tap("jumpForward")
+        expect("jumpForward", value: "0:32")
+        tap("jumpBack")
+        expect("jumpForward", value: "0:16")
+        capture("Large controls")
+        tap("playPause")
+        expect("playPause", value: "Playing")
+        tap("Done")
+        XCTAssertTrue(app.buttons["drop"].firstMatch.waitForExistence(timeout: 12))
+        expect("playPause", value: "Playing")
+    }
+
+    @MainActor
     func testSystemNowPlayingNext() throws {
         tap("wheelTest")
         expect("playPause", value: "Playing")

@@ -4,18 +4,21 @@ set -euo pipefail
 xcodebuild -version
 xcrun simctl list devices available
 udid=${IPHONE_UDID:-$(xcrun simctl list -j devices available | python3 -c '
-import json,sys
+import json,os,sys
 runtimes=json.load(sys.stdin)["devices"]
 keys=sorted((key for key in runtimes if ".iOS-" in key),
             key=lambda key: [int(n) for n in key.split(".iOS-")[1].split("-")], reverse=True)
 phones=[device for key in keys for device in runtimes[key] if device["name"].startswith("iPhone")]
 if not phones:
     sys.exit("No available iPhone simulator")
+if os.getenv("SC_OTHER_IPHONE") == "1":
+    # Exercise the oldest installed runtime on a non-Pro device.
+    phones = [p for p in reversed(phones) if "Pro" not in p["name"]] or phones
 print(phones[0]["udid"])
 ')}
 echo "Testing iPhone $udid"
 # Serve only the bundled app on loopback while iOS WebKit exercises file playback.
-SC_PORT=48227 node web/tests/preview.cjs &
+SC_PORT=48227 SC_WHOLE_FILE=1 node web/tests/preview.cjs &
 preview_pid=$!
 trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
 curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:48227/ -o /dev/null
