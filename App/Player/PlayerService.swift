@@ -158,28 +158,28 @@ final class PlayerService: ObservableObject {
 
     // MARK: - Jump logic
 
-    private func performNext(from reported: Double, source: TriggerSource) {
+    private func performNext(from reported: Double, source: TriggerSource, count: Int = 1) {
         guard currentItem != nil else {
             diag.log("JUMP", "NEXT via \(source.rawValue) ignored: nothing loaded")
             return
         }
         let time = now
         let effective = predictor.effectivePosition(reported: reported, now: time)
-        let action = JumpEngine.next(from: effective, checkpoints: checkpointTimes, duration: knownDuration, policy: policy)
+        let action = JumpEngine.next(from: effective, checkpoints: checkpointTimes, duration: knownDuration, policy: policy, count: count)
         let summary = "NEXT via \(source.rawValue): \(fmt(effective)) → \(describe(action))"
         diag.log("JUMP", summary)
         lastAction = summary
         apply(action, at: time)
     }
 
-    private func performPrevious(from reported: Double, source: TriggerSource) {
+    private func performPrevious(from reported: Double, source: TriggerSource, count: Int = 1) {
         guard currentItem != nil else {
             diag.log("JUMP", "PREVIOUS via \(source.rawValue) ignored: nothing loaded")
             return
         }
         let time = now
         let effective = predictor.effectivePosition(reported: reported, now: time)
-        let action = JumpEngine.previous(from: effective, checkpoints: checkpointTimes, policy: policy)
+        let action = JumpEngine.previous(from: effective, checkpoints: checkpointTimes, policy: policy, count: count)
         let summary = "PREVIOUS via \(source.rawValue): \(fmt(effective)) → \(describe(action))"
         diag.log("JUMP", summary)
         lastAction = summary
@@ -211,7 +211,7 @@ final class PlayerService: ObservableObject {
             loadCurrentSong(startAt: target)
             return
         }
-        noteAppAction()
+        detector.noteSeek(at: now)
         player.currentPlaybackTime = target
     }
 
@@ -358,12 +358,12 @@ final class PlayerService: ObservableObject {
         guard let event = detector.ingest(sample) else { return }
 
         switch event {
-        case .systemNext(let from):
+        case .systemNext(let from, let count):
             diag.log("DETECT", "System skip NEXT at \(fmt(from)) (iOS handled the button) → now entry \(entry.map(String.init) ?? "none")")
-            performNext(from: from, source: .systemDetected)
-        case .systemPrevious(let from):
+            performNext(from: from, source: .systemDetected, count: count)
+        case .systemPrevious(let from, let count):
             diag.log("DETECT", "System PREVIOUS/restart from \(fmt(from)) (iOS handled the button)")
-            performPrevious(from: from, source: .systemDetected)
+            performPrevious(from: from, source: .systemDetected, count: count)
         case .naturalEnd:
             diag.log("DETECT", "Song ended naturally")
             advanceSong(by: 1, reason: "song ended")

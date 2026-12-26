@@ -128,4 +128,15 @@ final class JumpEngineTests: XCTestCase {
         XCTAssertEqual(CheckpointMath.nudge(0.05, by: -1, duration: 200), 0)
         XCTAssertEqual(CheckpointMath.nudge(199.8, by: 1, duration: 200), 199.5)
     }
+
+    func testCheckpointInVeryShortClipCannotLandAfterEnd() {
+        XCTAssertEqual(CheckpointMath.clamp(10, duration: 0.3), 0)
+    }
+
+    func testTwoSystemAdvancesMoveTwoPointsWithoutSkippingAcrossSongs() {
+        XCTAssertEqual(JumpEngine.next(from: 1, checkpoints: points, duration: 125, count: 2), .seek(to: 60))
+        XCTAssertEqual(JumpEngine.next(from: 70, checkpoints: points, duration: 125, count: 2), .nextSong)
+        XCTAssertEqual(JumpEngine.previous(from: 93, checkpoints: points, count: 2), .seek(to: 60))
+        XCTAssertEqual(JumpEngine.next(from: 5, checkpoints: [], duration: 125, count: 2), .seek(to: 35))
+    }
 }
