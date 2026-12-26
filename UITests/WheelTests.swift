@@ -50,4 +50,29 @@ final class WheelTests: XCTestCase {
         expect("playPause", value: "Playing")
         capture("Jumped")
     }
+
+    @MainActor
+    func testDropEditRelaunchAndDelete() throws {
+        tap("wheelTest")
+        expect("playPause", value: "Playing")
+        tap("playPause")
+        expect("playPause", value: "Paused")
+        tap("drop")
+        tap("editPoint0")
+        let label = app.textFields["checkpointLabel"]
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        label.tap()
+        label.typeText("My saved cue")
+        tap("Done")
+        app.terminate()
+        app.launch()
+        tap("wheelTest")
+        let saved = app.buttons["editPoint0"].firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.label.contains("My saved cue"))
+        saved.tap()
+        tap("Delete Checkpoint")
+        XCTAssertTrue(app.buttons["jumpForward"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["editPoint0"].firstMatch.label.contains("My saved cue"))
+    }
 }

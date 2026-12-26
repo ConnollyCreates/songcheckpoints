@@ -45,6 +45,17 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.connollycreates.songcheckpoints
         TARGETED_DEVICE_FAMILY: "1"
 
+  SongCheckpointsTests:
+    platform: iOS
+    type: bundle.unit-test
+    sources: [AppTests]
+    dependencies:
+      - target: SongCheckpoints
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.connollycreates.songcheckpoints.tests
+
   SongCheckpointsUITests:
     platform: iOS
     type: bundle.ui-testing
@@ -67,6 +78,7 @@ schemes:
     test:
       config: Debug
       targets:
+        - SongCheckpointsTests
         - SongCheckpointsUITests
     archive:
       config: Release

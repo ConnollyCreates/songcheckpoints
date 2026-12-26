@@ -20,7 +20,7 @@ mkdir -p build
 xcodebuild test -project SongCheckpoints.xcodeproj -scheme SongCheckpoints \
   -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
   -derivedDataPath build/sim -resultBundlePath "$result" \
-  > simulator.log 2>&1 && status=0 || status=$?
+  2>&1 | tee simulator.log | grep -E 'Testing started|Test (Case|Suite)|error:|Simulator:|TEST (SUCCEEDED|FAILED)' && status=0 || status=${PIPESTATUS[0]}
 grep -E "error:|warning:|Test (Case|Suite)|Executed .*tests?|TEST (SUCCEEDED|FAILED)" simulator.log | tail -100 || true
 if [ -d "$result" ]; then
   xcrun xcresulttool get test-results summary --path "$result" > evidence/summary.json || true

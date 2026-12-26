@@ -1,0 +1,117 @@
+import XCTest
+import MediaPlayer
+import AVFoundation
+import SwiftData
+@testable import SongCheckpoints
+
+final class PlaybackTests: XCTestCase {
+    @MainActor
+    private func eventually(_ label: String, timeout: Double = 12, _ condition: () -> Bool,
+                            file: StaticString = #filePath, line: UInt = #line) async throws {
+        let start = Date()
+        while !condition() {
+            guard Date().timeIntervalSince(start) < timeout else {
+                XCTFail("Timed out waiting for \(label). \(PlayerService.shared.lastAction)",
+                        file: file, line: line)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(80))
+        }
+    }
+
+    @MainActor
+    func testAudioAdvancesAndRemoteCommandsSeekTheRealPlayer() async throws {
+        let service = PlayerService.shared
+        service.ensureStarted()
+        service.playDemo()
+        defer { service.stopSession() }
+        try await eventually("actual audio") {
+            service.position > 0.12 && service.isPlaying && service.duration > 79
+        }
+        XCTAssertEqual(service.checkpointTimes, [16, 32, 48, 64])
+        XCTAssertTrue(MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled)
+        XCTAssertTrue(MPRemoteCommandCenter.shared().previousTrackCommand.isEnabled)
+        let send = try XCTUnwrap(service.remote.dispatch)
+        await Task.detached {
+            send(.next)
+            send(.next)
+        }.value
+        try await eventually("second cue") {
+            (31.98..<35).contains(service.direct.currentTime().seconds)
+        }
+        send(.pause)
+        try await eventually("pause") { !service.isPlaying && service.direct.rate == 0 }
+        send(.previous)
+        try await eventually("previous while paused") {
+            abs(service.direct.currentTime().seconds - 16) < 0.05
+        }
+        XCTAssertFalse(service.isPlaying)
+        send(.scrub(46.5))
+        try await eventually("lock screen scrub") {
+            abs(service.direct.currentTime().seconds - 46.5) < 0.05
+        }
+        send(.play)
+        try await eventually("resume") { service.direct.currentTime().seconds > 46.7 }
+        XCTAssertTrue(DiagnosticsLog.shared.entries.contains { $0.category == "REMOTE" })
+        service.stopSession()
+        send(.play)
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertNil(service.direct.currentItem)
+        XCTAssertFalse(service.isPlaying)
+    }
+
+    @MainActor
+    func testImportDedupeSaveReloadAndNaturalEnd() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = try XCTUnwrap(Bundle.main.url(forResource: "SignalRun", withExtension: "m4a"))
+        let store = AudioFiles(directory: folder)
+        let first = try await store.importFile(source)
+        let again = try await store.importFile(source)
+        XCTAssertEqual(first.key, again.key)
+        XCTAssertEqual(try store.songs().count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.url.path))
+        XCTAssertNotEqual(first.url, source)
+        let service = PlayerService.shared
+        service.play(songs: [.file(first), .demo])
+        defer { service.stopSession() }
+        try await eventually("imported audio") { service.isPlaying && service.position > 0 }
+        service.scrub(to: 24)
+        try await eventually("scrubbed") { abs(service.direct.currentTime().seconds - 24) < 0.5 }
+        let saved = try XCTUnwrap(service.dropCheckpoint(source: .app))
+        XCTAssertEqual(saved.time, 23.7, accuracy: 0.6)
+        saved.label = "Import test"
+        CheckpointStore.save()
+        let secondContext = ModelContext(Persistence.container)
+        let persisted = try secondContext.fetch(FetchDescriptor<TrackRecord>()).first { $0.key == first.key }
+        XCTAssertEqual(persisted?.checkpoints?.first?.label, "Import test")
+        CheckpointStore.delete(saved)
+        service.reloadCheckpoints()
+        XCTAssertTrue(service.checkpointTimes.isEmpty)
+        service.scrub(to: 79.3)
+        try await eventually("second track") {
+            service.sessionIndex == 1 && service.isPlaying && service.position < 5
+        }
+        service.stopSession()
+        try store.remove(first)
+        XCTAssertTrue(try store.songs().isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    func testRejectsBadAudioAndLeavesNoBrokenRows() async throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+        let source = temp.appendingPathComponent("broken.m4a")
+        try Data("invalid audio".utf8).write(to: source)
+        let store = AudioFiles(directory: temp.appendingPathComponent("music"))
+        do {
+            _ = try await store.importFile(source)
+            XCTFail("Should reject unreadable audio")
+        } catch {
+            XCTAssertTrue(try store.songs().isEmpty)
+            XCTAssertTrue(fm.fileExists(atPath: source.path))
+        }
+    }
+}
