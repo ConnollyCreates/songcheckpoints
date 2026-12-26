@@ -24,7 +24,8 @@ struct NextCheckpointIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try currentPlayer().nextCheckpoint(source: .siri)
+        if let cloud = SoundCloudBridge.active { cloud.command("next", source: "Siri") }
+        else { try currentPlayer().nextCheckpoint(source: .siri) }
         return .result()
     }
 }
@@ -36,7 +37,8 @@ struct PreviousCheckpointIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try currentPlayer().previousCheckpoint(source: .siri)
+        if let cloud = SoundCloudBridge.active { cloud.command("previous", source: "Siri") }
+        else { try currentPlayer().previousCheckpoint(source: .siri) }
         return .result()
     }
 }
@@ -48,7 +50,8 @@ struct DropCheckpointIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try currentPlayer().dropCheckpoint(source: .siri)
+        if let cloud = SoundCloudBridge.active { cloud.command("drop", source: "Siri") }
+        else { try currentPlayer().dropCheckpoint(source: .siri) }
         return .result()
     }
 }

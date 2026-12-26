@@ -29,12 +29,15 @@ selection=()
 if [[ "${SC_LONG_TEST:-0}" != 1 ]]; then
   selection=(-skip-testing:SongCheckpointsUITests/BackgroundTests)
 fi
+if [[ "${SC_LIVE_TEST:-0}" != 1 ]]; then
+  selection+=(-skip-testing:SongCheckpointsTests/LiveSoundCloudTests)
+fi
 xcodebuild test -project SongCheckpoints.xcodeproj -scheme SongCheckpoints \
   ${selection[@]+"${selection[@]}"} \
   -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
   -derivedDataPath build/sim -resultBundlePath "$result" \
   2>&1 | tee simulator.log | grep -E 'Testing started|Test (Case|Suite)|error:|Simulator:|TEST (SUCCEEDED|FAILED)' && status=0 || status=${PIPESTATUS[0]}
-grep -E "SOAK:|error:|warning:|Test (Case|Suite)|Executed .*tests?|TEST (SUCCEEDED|FAILED)" simulator.log | tail -100 || true
+grep -E "SOAK:|SOUNDCLOUD:|error:|warning:|Test (Case|Suite)|Executed .*tests?|TEST (SUCCEEDED|FAILED)" simulator.log | tail -110 || true
 if [ -d "$result" ]; then
   xcrun xcresulttool get test-results summary --path "$result" > evidence/summary.json || true
   xcrun xcresulttool export attachments --path "$result" --output-path evidence/screens || true

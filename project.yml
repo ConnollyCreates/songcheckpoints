@@ -12,8 +12,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "6"
 
 packages:
   CheckpointCore:
@@ -25,6 +25,9 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: web/site
+        includes: [soundcloud.html, cloud.js, sc-track.js, rules.js, player.css, cloud.css, icon-192.png]
+        buildPhase: resources
     dependencies:
       - package: CheckpointCore
     info:

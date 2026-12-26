@@ -17,6 +17,7 @@ struct LibraryView: View {
     @State private var scope: Scope = .songs
     @State private var loaded = false
     @State private var pickingFile = false
+    @State private var showSoundCloud = false
     @State private var importing = false
     @State private var message: String?
     @State private var removal: AudioFile?
@@ -41,6 +42,28 @@ struct LibraryView: View {
                         }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
+                    }
+                    Section {
+                        Button {
+                            showSoundCloud = true
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "waveform")
+                                    .font(.headline).foregroundStyle(.orange)
+                                    .frame(width: 36, height: 36)
+                                    .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("SoundCloud").font(.headline).foregroundStyle(.primary)
+                                    Text("Open a public track link").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Open SoundCloud")
+                        .accessibilityIdentifier("soundCloud")
                     }
                 }
                 Section {
@@ -68,6 +91,9 @@ struct LibraryView: View {
             }
             .listSectionSpacing(16)
             .navigationTitle("Library")
+            .sheet(isPresented: $showSoundCloud) {
+                SoundCloudView().presentationDragIndicator(.visible)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { pickingFile = true } label: {

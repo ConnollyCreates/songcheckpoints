@@ -51,6 +51,10 @@ def verify(path):
         require(target == (2, 17 << 16), "unexpected Mach-O platform or minimum system")
         source = Path(__file__).resolve().parents[1] / "App/Resources/SignalRun.m4a"
         require(z.read(app + "SignalRun.m4a") == source.read_bytes(), "missing or stale audio")
+        web = source.parents[2] / "web" / "site"
+        for filename in ("soundcloud.html", "cloud.js", "sc-track.js", "rules.js", "player.css", "cloud.css"):
+            require(z.read(app + filename) == (web / filename).read_bytes(),
+                    f"missing or stale SoundCloud resource {filename}")
         actions = json.loads(z.read(app + "Metadata.appintents/extract.actionsdata"))["actions"]
         require({"NextCheckpointIntent", "PreviousCheckpointIntent", "DropCheckpointIntent"} <= set(actions),
                 "missing shortcut metadata")

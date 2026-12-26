@@ -451,6 +451,11 @@ $('copy-log').onclick=async()=>{
 };
 $('library').onclick=()=>{$('file-status').textContent=defaultFileHint;renderTracks();show('library-sheet');};
 $('close-library').onclick=()=>$('library-sheet').close();
+document.querySelector('.sc-link').addEventListener('click',()=>{
+  requestPlayback=false;
+  audio.pause();
+  $('library-sheet').close();
+});
 $('tips').onclick=()=>show('help');
 $('demo-play').onclick=()=>{$('help').close();choose(demo,true);};
 $('options').onclick=()=>{

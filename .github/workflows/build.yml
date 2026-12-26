@@ -67,6 +67,7 @@ jobs:
         env:
           SC_LONG_TEST: ${{ contains(github.event.head_commit.message, '[background-test]') && '1' || '0' }}
           SC_OTHER_IPHONE: ${{ contains(github.event.head_commit.message, '[second-iphone]') && '1' || '0' }}
+          SC_LIVE_TEST: ${{ contains(github.event.head_commit.message, '[live-soundcloud]') && '1' || '0' }}
         run: bash scripts/test-iphone.sh
       - name: Save simulator test evidence
         if: always()

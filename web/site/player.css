@@ -67,6 +67,10 @@ body:has(dialog[open]){overflow:hidden}
 .sheet-title{margin-bottom:18px}
 .sheet-title .round{background:#ffffff09}
 .file{position:relative;overflow:hidden}
+.sc-link{display:flex;align-items:center;gap:13px;padding:12px 17px;background:#2d2725;border:1px solid #6c4939;border-radius:16px;margin-bottom:12px;color:#ffbc92;font-weight:650;text-decoration:none}
+.sc-link svg{width:26px;height:26px;stroke-width:2.6}
+.sc-link small{display:block;font-size:.84rem;font-weight:400;color:#dfcabe}
+.sc-link span:last-child{margin-left:auto;font-size:1.5rem}
 .file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 #file-status{margin:12px 0 20px}
 .track .pick-track{min-height:64px}
