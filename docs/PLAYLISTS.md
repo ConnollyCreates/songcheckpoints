@@ -4,6 +4,8 @@ A playlist is a route into a recording. The cues live on the recording. Start an
 
 ## Try it
 
+**Start on iPhone without a file transfer.** Open **Library → Packs → Review example pack**. Review 12 recordings with 36 cues, then choose **Add checkpoints → Play included file**. This imports a separate copy of our bundled recording. Look for the shared label, then jump to Marimba at 0:32. Return to Library and open the Apollo playlist in SoundCloud. All 11 of its original recordings have marks in the same [example pack](../App/Resources/PlaylistStarter.json). The project examples remain available in SoundCloud after removing the pack.
+
 1. **Music** — Allow library access once, open Playlists and pick an existing playlist. The app requests playback through Apple’s queue for protected items. The most recently chosen playlist gets a shortcut. It plays the current list from the top. Access to the library is separate from permission to stream an item.
 2. **SoundCloud** — Copy a public playlist link. In the SoundCloud screen use **Paste & open** or paste into the link field. A set reopens at the last recording when it still exists. Use the upper arrows or track number for songs and **Next** below the widget for cues. The [official player](https://developers.soundcloud.com/docs/api/html5-widget) handles the stream. No per-track export, audio capture or service login is needed for embeddable public sets.
 3. **Project example** — Open **Try the Apollo playlist**. Our cues cover the original 11 items of [Apollo Sounds](https://soundcloud.com/nasa/sets/apollo-sounds). These are manually prepared navigation examples for [historical speech](https://www.nasa.gov/historical-sounds/). They carry no NASA endorsement. The test harness never queries personal playlists.
@@ -17,6 +19,7 @@ In the Shortcuts app create a shortcut named **Send to Checkpoints**. Enable **S
 ## Rules for a trusted library
 
 - **Personal** — Personal checkpoints always win. An approved list is separate until a listener keeps or edits a copy. Removing an imported pack leaves personal work untouched.
+- **Mixed collections** — Approve Music, Files and SoundCloud entries once in the native Library. The app checks both destinations before saving. The isolated SoundCloud widget receives only SoundCloud entries. Device and SoundCloud approvals can be removed separately without clearing personal marks, muted IDs in SoundCloud, or playlist shortcuts. The standalone SoundCloud page handles only its own entries.
 - **Shared** — An explicitly accepted list can provide a first listen. A later accepted list updates overlapping shared entries. A text label cannot grant a verified creator badge. The demo credits in the comparison are simulations.
 - **No match** — Play normally. Without checkpoints, Next uses the existing interval rule. Keep the drop control available. Never treat a missing sheet as an invalid song or seek on load.
 - **Exact identity** — Use a stable Music store ID or the SHA-256 digest of an imported file. Never exchange a device library persistent ID. SoundCloud uses the numeric ID from its player, playable length and any supplied modification timestamp. There is a 350 ms tolerance for player duration rounding. Previews do not get shared markers. A provider changing audio behind an unchanged identifier, duration and version remains undetectable.

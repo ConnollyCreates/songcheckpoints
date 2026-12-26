@@ -1,0 +1,233 @@
+{
+  "format": "checkpoints.v1",
+  "name": "Apollo and Signal Run",
+  "tracks": [
+    {
+      "key": "file:42e3303dbb1f6bca2b48e2ce5664dbab104b352e94a8e36c52242db9176e555c",
+      "durationMs": 80000,
+      "points": [
+        {
+          "time": 16,
+          "label": "Drums"
+        },
+        {
+          "time": 32,
+          "label": "Marimba"
+        },
+        {
+          "time": 48,
+          "label": "Full band"
+        },
+        {
+          "time": 64,
+          "label": "Piano"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374176",
+      "durationMs": 13529,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 2.3,
+          "label": "Goodnight"
+        },
+        {
+          "time": 5.9,
+          "label": "Holiday greeting"
+        },
+        {
+          "time": 9.6,
+          "label": "The good Earth"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374177",
+      "durationMs": 24862,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 2.5,
+          "label": "Countdown"
+        },
+        {
+          "time": 11.7,
+          "label": "Liftoff"
+        },
+        {
+          "time": 20.6,
+          "label": "Tower clear"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374183",
+      "durationMs": 14857,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 2.8,
+          "label": "Tranquility Base"
+        },
+        {
+          "time": 4.4,
+          "label": "Landing call"
+        },
+        {
+          "time": 6.2,
+          "label": "Houston replies"
+        },
+        {
+          "time": 9.5,
+          "label": "Relief"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374186",
+      "durationMs": 5432,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 1.9,
+          "label": "Tranquility Base"
+        },
+        {
+          "time": 3.5,
+          "label": "Landing call"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374187",
+      "durationMs": 8814,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 2.8,
+          "label": "Ground control"
+        },
+        {
+          "time": 5.6,
+          "label": "Crew reply"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374190",
+      "durationMs": 4483,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 1.25,
+          "label": "Weather testing"
+        },
+        {
+          "time": 3.3,
+          "label": "Response"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374191",
+      "durationMs": 17156,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 2.9,
+          "label": "Repeat request"
+        },
+        {
+          "time": 5.3,
+          "label": "Second report"
+        },
+        {
+          "time": 7.9,
+          "label": "Power fault"
+        },
+        {
+          "time": 14.2,
+          "label": "Stand by"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374192",
+      "durationMs": 10890,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 2.6,
+          "label": "National goal"
+        },
+        {
+          "time": 6.5,
+          "label": "Lunar landing"
+        },
+        {
+          "time": 8.4,
+          "label": "Safe return"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374194",
+      "durationMs": 20134,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 3.8,
+          "label": "The challenge"
+        },
+        {
+          "time": 7.8,
+          "label": "Countdown"
+        },
+        {
+          "time": 13.4,
+          "label": "Liftoff"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172374196",
+      "durationMs": 27135,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 4.8,
+          "label": "The challenge"
+        },
+        {
+          "time": 8.5,
+          "label": "The goal"
+        },
+        {
+          "time": 15.7,
+          "label": "Commitment"
+        },
+        {
+          "time": 22.4,
+          "label": "Closing words"
+        }
+      ]
+    },
+    {
+      "key": "soundcloud:172034745",
+      "durationMs": 13029,
+      "version": "2025-12-31T15:26:08Z",
+      "points": [
+        {
+          "time": 4.3,
+          "label": "Small step"
+        },
+        {
+          "time": 8.9,
+          "label": "Giant leap"
+        }
+      ]
+    }
+  ]
+}

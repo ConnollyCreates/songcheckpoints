@@ -38,13 +38,12 @@ public struct CheckpointPack: Encodable, Equatable, Sendable {
     }
 
     public enum Problem: Error, LocalizedError {
-        case invalid, limit, empty, unsupported
+        case invalid, limit, empty
         public var errorDescription: String? {
             switch self {
             case .invalid: return "Check the pack format, times, labels and recording IDs."
             case .limit: return "Use up to 500 recordings, 100 checkpoints per song and 500 KB per collection."
             case .empty: return "Mark a full recording with a stable Music ID or import an audio file first."
-            case .unsupported: return "This pack contains no Music or Files recordings. Use SoundCloud for its own packs."
             }
         }
     }

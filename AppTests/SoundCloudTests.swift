@@ -2,6 +2,7 @@ import XCTest
 import UIKit
 import WebKit
 import MediaPlayer
+import CheckpointCore
 @testable import SongCheckpoints
 
 final class SoundCloudTests: XCTestCase {
@@ -123,6 +124,66 @@ final class SoundCloudTests: XCTestCase {
                 """)
             return valid as? Bool == true
         }
+    }
+
+    @MainActor
+    func testOneLibraryApprovalRoutesExactVersionsAndProtectsBothStores() async throws {
+        let shelf = RecordingShelf.shared
+        let backup = shelf.snapshot
+        let defaults = UserDefaults.standard
+        let key = SoundCloudBridge.collectionKey
+        let previous = defaults.string(forKey: key)
+        let personal = defaults.string(forKey: SoundCloudBridge.savedKey)
+        defer {
+            shelf.restore(backup)
+            defaults.set(previous, forKey: key)
+        }
+        let mark = CheckpointPack.Point(time: 11.7, label: "Liftoff")
+        let version = "2025-12-31T15:26:08Z"
+        let mixed = try CheckpointPack(name: "Group pack", tracks: [
+            .init(key: "store:172374177", durationMs: 24862, points: [.init(time: 2, label: "Music version")]),
+            .init(key: "soundcloud:172374177", durationMs: 24862, points: [mark], version: version)
+        ])
+        // A malformed existing collection must not allow a partial Music update.
+        defaults.set("[]", forKey: key)
+        XCTAssertThrowsError(try shelf.add(mixed))
+        XCTAssertEqual(shelf.snapshot.entries, backup.entries)
+        XCTAssertEqual(defaults.string(forKey: key), "[]")
+        defaults.set(#"{"sets":[],"muted":["788"],"accepted":null}"#, forKey: key)
+        try shelf.add(mixed)
+        XCTAssertEqual(shelf.entry(key: "store:172374177", seconds: 24.862)?.points.first?.time, 2)
+        XCTAssertNil(shelf.entry(key: "soundcloud:172374177", seconds: 24.862))
+        let view = SoundCloudBridge.makeView()
+        let bridge = SoundCloudBridge()
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = try XCTUnwrap(scene?.windows.first)
+        view.frame = window.bounds
+        window.addSubview(view)
+        bridge.attach(to: view)
+        defer { bridge.detach(); view.removeFromSuperview() }
+        try await until("mixed pack bridge") {
+            (try? await self.evaluate(view, "typeof window.checkpointCommand") as? String) == "function"
+        }
+        let ok = try await evaluate(view, """
+            (() => {
+                const state = JSON.parse(window.checkpointCollection);
+                const pack = CheckpointCatalog.indexPack(state.accepted);
+                const song = {key:'soundcloud:172374177',durationMs:24862,version:'2025-12-31T15:26:08Z'};
+                const exact = CheckpointCatalog.match(pack,song);
+                return document.querySelector('#pack-active').textContent.includes('1 shared recording') &&
+                    state.names[song.key] === 'Group pack' && state.muted.includes('788') &&
+                    pack.entries.size === 1 && !pack.entries.has('store:172374177') &&
+                    exact.points[0].time === 11.7 && !CheckpointCatalog.match(pack,{...song,version:'2026-01-01T00:00:00Z'});
+            })()
+            """)
+        XCTAssertEqual(ok as? Bool, true)
+        XCTAssertEqual(defaults.string(forKey: SoundCloudBridge.savedKey), personal)
+        try shelf.removeCloudPacks()
+        let after = try SoundCloudPackStorage(serialized: defaults.string(forKey: key))
+        XCTAssertTrue(after.keys.isEmpty)
+        XCTAssertTrue(try after.serialized().contains("788"))
+        XCTAssertEqual(shelf.entry(key: "store:172374177", seconds: 24.862)?.points.first?.time, 2)
+        print("SOUNDCLOUD: one mixed approval reached its two independent players")
     }
 
     @MainActor

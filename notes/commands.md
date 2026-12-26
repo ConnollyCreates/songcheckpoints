@@ -67,3 +67,4 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - Run `node web/tests/identity-bench.mjs` to challenge four matching rules against 15 deterministic recording pairs. Both web test commands run the fixture.
 - The private static host returns the example as a whole file. The comparison uses a typed in-memory URL for that bundled file and tests the 32-second seek in WebKit on iOS.
 - The iPhone 16e run showed a typed label onscreen but an empty persisted label after immediate termination. Save on Done before dismissal, retain the swipe fallback and keep the immediate relaunch test.
+- The iPhone starter-pack UI test accepts all 12 entries and jumps in the included file. The separate bridge test checks identical numeric IDs across Music and SoundCloud, rejects a partial import and preserves existing user choices.

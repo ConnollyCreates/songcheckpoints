@@ -3,6 +3,7 @@ import WebKit
 import UIKit
 import AVFoundation
 import MediaPlayer
+import CheckpointCore
 
 /// One isolated SoundCloud widget. Never place an external stream in the
 /// device or Music queue. This bridge only handles the bundled top-level page.
@@ -106,7 +107,7 @@ final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
             onExit?()
         case "closed": release()
         case "marks", "collection":
-            guard let data = body["data"] as? String, data.utf8.count <= 1_500_000,
+            guard let data = body["data"] as? String, data.utf8.count <= SoundCloudPackStorage.maxBytes,
                   let object = try? JSONSerialization.jsonObject(with: Data(data.utf8)),
                   object is [String: Any] else {
                 browser.evaluateJavaScript("window.checkpointStorageFailure?.()")

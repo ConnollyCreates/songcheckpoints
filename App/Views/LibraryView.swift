@@ -100,7 +100,7 @@ struct LibraryView: View {
             .listSectionSpacing(16)
             .navigationTitle("Library")
             .sheet(isPresented: $showingPacks) {
-                CheckpointPacksView(records: tracks)
+                CheckpointPacksView(records: tracks) { url in importSelected(.success([url])) }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -222,13 +222,16 @@ struct LibraryView: View {
 
     @ViewBuilder private var fileRows: some View {
         let counts = checkpointCounts
+        let durations = Dictionary(tracks.map { ($0.key, $0.duration) }, uniquingKeysWith: max)
         let visible = files.filter { matchesSearch($0.title, "") }
         importButton
         ForEach(Array(visible.enumerated()), id: \.element.id) { index, file in
             Button {
                 start(visible.map(PlaybackSong.file), at: index)
             } label: {
-                SongRow(song: .file(file), count: counts[file.key] ?? 0)
+                let personal = counts[file.key] ?? 0
+                let shared = shelf.entry(key: file.key, seconds: durations[file.key] ?? 0)?.points.count
+                SongRow(song: .file(file), count: personal > 0 ? personal : (shared ?? 0))
             }
             .foregroundStyle(.primary)
             .swipeActions(allowsFullSwipe: false) {
@@ -281,8 +284,17 @@ struct LibraryView: View {
     }
 
     private func openPlaylist(_ playlist: MPMediaPlaylist) {
-        let songs = playlist.items.filter { $0.mediaType.contains(.music) }.map(PlaybackSong.music)
-        if !songs.isEmpty { lastPlaylist = String(playlist.persistentID) }
+        // A listener may edit the list in Music while Checkpoints is open.
+        // Resolve the current order once at playback instead of copying it on setup.
+        guard LibraryAccess.status == .authorized else { reload(); return }
+        playlists = LibraryAccess.playlists()
+        guard let latest = playlists.first(where: { $0.persistentID == playlist.persistentID }) else {
+            if lastPlaylist == String(playlist.persistentID) { lastPlaylist = "" }
+            message = "This playlist is no longer available. Choose another playlist."
+            return
+        }
+        let songs = latest.items.filter { $0.mediaType.contains(.music) }.map(PlaybackSong.music)
+        if !songs.isEmpty { lastPlaylist = String(latest.persistentID) }
         start(songs, at: 0)
     }
 

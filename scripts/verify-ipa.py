@@ -51,6 +51,11 @@ def verify(path):
         require(target == (2, 17 << 16), "unexpected Mach-O platform or minimum system")
         source = Path(__file__).resolve().parents[1] / "App/Resources/SignalRun.m4a"
         require(z.read(app + "SignalRun.m4a") == source.read_bytes(), "missing or stale audio")
+        starter = json.loads(z.read(app + "PlaylistStarter.json"))
+        require(starter == json.loads(source.with_name("PlaylistStarter.json").read_bytes()),
+                "missing or stale starter pack")
+        require(len(starter["tracks"]) == 12 and sum(len(t["points"]) for t in starter["tracks"]) == 36,
+                "starter pack incomplete")
         web = source.parents[2] / "web" / "site"
         # Xcode can rewrite the PNG using Apple's CgBI encoding.
         icon = z.read(app + "icon-192.png")

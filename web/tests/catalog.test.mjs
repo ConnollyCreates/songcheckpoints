@@ -63,3 +63,18 @@ test('one lookup per unique key also handles a 10,000-entry playlist with repeat
   assert.equal(queue.filter(t=>match(approved,t)).length,5000);
   assert.equal(match(approved,{...item,key:'store:999999'}),null);
 });
+test('the iPhone starter pack covers our imported file and every Apollo player ID',async()=>{
+  await import('../site/cloud-library.js');
+  const {readFileSync}=await import('node:fs');
+  const {createHash}=await import('node:crypto');
+  const read=file=>readFileSync(new URL('../../App/Resources/'+file,import.meta.url));
+  const pack=indexPack(read('PlaylistStarter.json').toString('utf8'));
+  const key='file:'+createHash('sha256').update(read('SignalRun.m4a')).digest('hex');
+  assert.deepEqual(match(pack,{key,durationMs:80000}).points.map(p=>p.time),[16,32,48,64]);
+  assert.equal(pack.entries.size,12);
+  assert.equal([...pack.entries.values()].reduce((n,t)=>n+t.points.length,0),36);
+  for(const [id,entry] of globalThis.CloudLibrary.examples.entries){
+    assert.ok(id.startsWith('soundcloud:'));
+    assert.deepEqual(match(pack,entry),entry);
+  }
+});

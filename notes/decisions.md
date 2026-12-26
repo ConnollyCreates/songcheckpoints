@@ -33,3 +33,4 @@
 - Match Music store IDs or exact file digests locally. Device-only Music IDs never leave the phone. SoundCloud checks numeric IDs, length and any supplied version stamp. Titles, list position and ISRC alone are never sufficient.
 - Reread provider playlists instead of maintaining a stale imported copy. Do not add Spotify to a combined product. The trial’s service screens are simulations.
 - The lab keeps completed comparison sessions locally with explicit export and deletion. Separate scripted action counts from observed listener behavior. No remote collection.
+- One metadata approval can serve multiple players. Only SoundCloud rows enter the widget. Native imports preflight the merged collection sizes, and Music resolves the current playlist order on every start.

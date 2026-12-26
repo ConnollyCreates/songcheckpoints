@@ -31,17 +31,41 @@ final class RecordingShelf: ObservableObject {
         snapshot = value
     }
 
+    func cloudPacks() throws -> SoundCloudPackStorage {
+        try SoundCloudPackStorage(serialized: UserDefaults.standard.string(forKey: SoundCloudBridge.collectionKey))
+    }
+
+    func removeCloudPacks() throws {
+        let value = try cloudPacks().cleared().serialized()
+        UserDefaults.standard.set(value, forKey: SoundCloudBridge.collectionKey)
+    }
+
     func add(_ pack: CheckpointPack) throws {
         let tracks = pack.tracks.filter(\.isDeviceRecording)
-        guard !tracks.isEmpty else { throw CheckpointPack.Problem.unsupported }
         var next = snapshot
         for track in tracks {
             next.entries[track.key] = track
             next.sources[track.key] = pack.name
         }
-        // Validate the entire merged collection before replacing the old one.
-        _ = try CheckpointPack(name: "Shared", tracks: Array(next.entries.values))
-        restore(next)
+
+        // Preflight all destinations before writing either. No cross-service IDs
+        // or personal data enter the isolated widget page.
+        var device: Data?
+        if !tracks.isEmpty {
+            _ = try CheckpointPack(name: "Shared", tracks: Array(next.entries.values))
+            device = try JSONEncoder().encode(next)
+        }
+        var soundCloud: String?
+        if tracks.count != pack.tracks.count {
+            soundCloud = try cloudPacks().merging(pack).serialized()
+        }
+        if let soundCloud {
+            UserDefaults.standard.set(soundCloud, forKey: SoundCloudBridge.collectionKey)
+        }
+        if let device {
+            UserDefaults.standard.set(device, forKey: Self.storage)
+            snapshot = next
+        }
     }
 
     func entry(key: String, seconds: Double, includingHidden: Bool = false) -> CheckpointPack.Entry? {
