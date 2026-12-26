@@ -21,3 +21,7 @@
 - Fetch the whole small fixture as an audio/mp4 Blob for hosts without byte-range support. Use HTTP playback as the fallback when the browser cannot decode Blob media.
 - Rebuild imported audio from IndexedDB bytes after reload. Some WebKit data stores cannot persist File objects directly.
 - Count every browser jump immediately and submit the latest target once the current seek settles. Overlapping writes that revisit an unfinished target stalled even a bare audio element in Chromium.
+- The owner requested SoundCloud only for the additional streaming integration. Keep Apple Music as the primary library and the official SoundCloud widget on its own screen.
+- Resolve public links through SoundCloud oEmbed and check the returned widget track ID. Keep marks keyed to that ID. Never save an audio stream, secret link, embed markup or developer credential.
+- The bundled native page uses a main-frame-only WKWebView bridge. UserDefaults stores cues independently from Safari. A new track owns the native media commands only after confirmed playback.
+- A received SoundCloud remote command is a request. Confirm the widget playhead moved and test the physical wheel while parked. Playback through WebKit remains sensitive to visibility and iOS audio routing.

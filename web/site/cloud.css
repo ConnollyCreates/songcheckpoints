@@ -19,7 +19,11 @@ a{text-decoration:none;color:var(--mint);font-weight:600}
 #expand{display:block}
 #saved{margin-top:25px}
 #saved h2{margin-bottom:6px}
-#recordings .reopen{width:100%;display:block;text-align:left;padding:11px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#recordings>div{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+#recordings .reopen{flex:1;min-width:0;display:block;text-align:left;padding:11px 0;overflow-wrap:anywhere}
+.forget{color:var(--muted);min-width:44px;min-height:44px;font-size:1.55rem}
+#forget-title{overflow-wrap:anywhere;margin:12px 0 5px}
+#forget{margin:8px 0}
 #recordings small,.sample small{display:block;color:var(--muted);font-weight:400;font-size:.84rem;margin-top:2px}
 .sample{background:#102932;width:100%;border:1px solid var(--edge);padding:15px 13px;gap:12px;text-align:left;border-radius:18px;margin-top:23px;justify-content:flex-start}
 .sample>svg{margin-left:auto;color:#b8cecf}
@@ -45,7 +49,9 @@ summary{cursor:pointer;padding:12px 0}
 #play{width:68px;height:68px}
 #player #drop{min-height:49px}
 #player #status{margin:10px 0 12px}
-#remote{text-align:center;font-size:.82rem;margin:20px 0}
+.source{display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px;margin-bottom:3px}
+.source .eyebrow{margin:0}
+#remote{font-size:.76rem;line-height:1.2}
 #hint{margin:5px auto 0}
 #controls[aria-busy=true]{opacity:.6}
 #help p{font-size:.96rem;color:#d4e6e8}

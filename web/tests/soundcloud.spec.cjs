@@ -27,10 +27,15 @@ function installFixture(){
     const player={
       bind(name,fn){events[name]=fn;if(name==='READY')setTimeout(()=>fire('READY'),30)},
       unbind(name){delete events[name]},
-      getCurrentSound(fn){fn({title:id===56?'Alternate':'Signal Run',user:{username:'Test'},id,duration:80000,
+      getCurrentSound(fn){fn({title:id===56?'Alternate':'Signal Run',user:{username:'Test'},id:window.reportId||id,duration:80000,
         permalink_url:'https://soundcloud.com/artist/'+(id===56?'alternate':'signal-run')})},
-      getDuration(fn){fn(80000)}, getPosition(fn){fn(time)}, isPaused(fn){fn(paused)},
-      seekTo(ms){window.seeks.push(ms);if(!window.stall){time=ms;fire('SEEK')}},
+      getDuration(fn){fn(window.shortPreview||80000)}, getPosition(fn){fn(time)}, isPaused(fn){fn(paused)},
+      seekTo(ms){window.seeks.push(ms);if(!window.stall){
+        time=ms;
+        // The real widget can emit PLAY on an initial seek even when isPaused() is true.
+        if(window.primeOnly){window.primeOnly=false;fire('PLAY');fire('PLAY_PROGRESS')}
+        fire('SEEK')
+      }},
       play(){paused=false;fire('PLAY')},pause(){paused=true;fire('PAUSE')},
       fire, progress(t){time=t;fire('PLAY_PROGRESS')}
     };
@@ -126,4 +131,51 @@ test('the layout fits a compact iPhone, before and after loading',async({page})=
     if(step==='edit'){await page.locator('#drop').tap();await page.locator('.edit').tap();}
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   }
+});
+test('Next before first Play stays paused and records the exact time',async({page})=>{
+  await fixture(page);await openCloud(page);await load(page);
+  await page.evaluate(()=>{window.primeOnly=true});
+  await page.locator('#next').tap();
+  await expect(page.locator('#time')).toHaveText('0:15.0');
+  await expect(page.locator('#play')).toHaveAttribute('aria-label','Play');
+  await page.locator('#drop').tap();
+  await expect(page.locator('.cue-text')).toHaveText('0:15.0');
+  await page.locator('#play').tap();
+  await expect(page.locator('#play')).toHaveAttribute('aria-label','Pause');
+  await page.locator('#play').tap();
+  await expect(page.locator('#play')).toHaveAttribute('aria-label','Play');
+  await expect(page.locator('#status')).toHaveText('Paused · 0:15.0');
+  await page.evaluate(()=>fixture.fire('FINISH'));
+  await expect(page.locator('#status')).toContainText('End of track');
+  await page.locator('#play').tap();
+  await expect(page.locator('#status')).toContainText('Playing');
+  await expect(page.locator('#time')).toHaveText('0:00.0');
+});
+test('an unexpected widget track cannot overwrite saved moments',async({page})=>{
+  await fixture(page);await openCloud(page);await load(page);
+  await page.locator('#drop').tap();
+  await page.evaluate(()=>{window.reportId=56;fixture.play()});
+  await expect(page.locator('#error')).toContainText('changed');
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.locator('.reopen')).toContainText('1 checkpoint');
+});
+test('editing during a short preview preserves marks outside the preview',async({page})=>{
+  await fixture(page);await openCloud(page);await load(page);
+  await page.evaluate(()=>fixture.progress(56000));
+  await page.locator('#drop').tap();await page.locator('#change').tap();
+  await page.evaluate(()=>{window.shortPreview=30000});
+  await load(page);await expect(page.locator('#artist')).toContainText('Preview');
+  await page.locator('#drop').tap();await page.locator('#change').tap();
+  await page.evaluate(()=>{window.shortPreview=0});
+  await load(page);
+  await expect(page.locator('.cue-text')).toHaveText(['0:00.0','0:56.0']);
+});
+test('a removed or inaccessible track can be forgotten from the device',async({page})=>{
+  await fixture(page);await openCloud(page);await load(page);
+  await page.locator('#drop').tap();await page.locator('#change').tap();
+  const forget=page.getByRole('button',{name:'Forget Signal Run'});
+  await forget.tap({timeout:2500});await page.locator('#keep').tap();
+  await expect(page.locator('.reopen')).toHaveCount(1);
+  await forget.tap();await page.locator('#forget').tap();
+  await page.reload();await expect(page.locator('.reopen')).toHaveCount(0);
 });

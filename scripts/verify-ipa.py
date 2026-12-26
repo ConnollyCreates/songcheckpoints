@@ -52,6 +52,11 @@ def verify(path):
         source = Path(__file__).resolve().parents[1] / "App/Resources/SignalRun.m4a"
         require(z.read(app + "SignalRun.m4a") == source.read_bytes(), "missing or stale audio")
         web = source.parents[2] / "web" / "site"
+        # Xcode can rewrite the PNG using Apple's CgBI encoding.
+        icon = z.read(app + "icon-192.png")
+        header = icon.find(b"IHDR")
+        require(icon.startswith(b"\x89PNG\r\n\x1a\n") and header > 0 and
+                struct.unpack_from(">II", icon, header + 4) == (192, 192), "missing SoundCloud page icon")
         for filename in ("soundcloud.html", "cloud.js", "sc-track.js", "rules.js", "player.css", "cloud.css"):
             require(z.read(app + filename) == (web / filename).read_bytes(),
                     f"missing or stale SoundCloud resource {filename}")

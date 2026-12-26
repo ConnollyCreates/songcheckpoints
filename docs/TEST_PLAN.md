@@ -18,6 +18,17 @@ Stay parked for setup and every check. Start with the bundled recording so a sub
 | No sound | Confirm the media volume and output. Resume after unplugging a headset or ending a call. Try the phone speaker. |
 | The IPA cannot be signed in time | Open the web player in Safari. Tap Play and use its on-screen controls. A Remote entry in the web test log confirms a browser media event. |
 
+## Test a SoundCloud recording
+
+Use the native app first. Keep it visible and connected to the internet. If installing is impractical, use the Safari player’s **Library → SoundCloud** link instead. Checkpoints saved in one stay in that app or browser.
+
+- [ ] Choose **Library → SoundCloud → Try the NASA launch**. Tap **Play** or **Listen in browser** inside the player. The title should be **STS-131: Sound of Launch**.
+- [ ] Within the opening seconds press wheel Next twice and then Previous promptly. With the default cues you should hear jumps to **0:03 → 0:08 → 0:03**. If needed, pause and drag the slider to zero to repeat. After two seconds, Previous returns to the current cue.
+- [ ] Confirm **Remote jumps** increments with each wheel press and the displayed time and sound change. Compare the phone’s Control Center and the on-screen Next button. Only the remote route increments the counter. Record any difference between this result and Signal Run. The native Test Log reports the command and the requested destination.
+- [ ] Choose **Change track**. In SoundCloud, open a public track and choose **Share → Copy Link**. Paste it, select **Open track** and play it inside Checkpoints. If the short link fails, copy the final track address from Safari. Check whether the creator permits the full track to play.
+- [ ] Drop two checkpoints. Pause, rename one with its sliders and tap **Save**. Close this player, reopen SoundCloud and select the track in **Saved tracks**. Tap your renamed cue and confirm playback resumes from it.
+- [ ] While parked, compare screen-on and locked playback. iOS or the embedded player may take over media buttons or suspend the web view. If that happens, reopen the screen to use the phone controls. For predictable offline playback, use Signal Run or an unprotected file.
+
 ## Repeat with the app in the background
 
 Use the **Test Log** flag before each test to number your observations. The demo repeats every 80 seconds. At the final cue Next takes it back to the beginning.

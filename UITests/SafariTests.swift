@@ -1,6 +1,31 @@
 #if targetEnvironment(simulator)
 import XCTest
 
+/// The new-tab tip can arrive during navigation. On some iOS versions its
+/// accessibility element survives an outside tap. Prefer its close button.
+@MainActor
+func dismissSafariTip(_ safari: XCUIApplication, web: XCUIElement) {
+    let tip = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'View Bookmarks'")).firstMatch
+    _ = tip.waitForExistence(timeout: 4)
+    for _ in 0..<3 {
+        guard tip.exists else { break }
+        let buttons = safari.buttons.matching(
+            NSPredicate(format: "label IN[c] {'Close', 'Close Tip', 'Dismiss', 'Dismiss Tip'}")
+        )
+        if let close = buttons.allElementsBoundByIndex.first(where: {
+            $0.isHittable && $0.frame.midY > safari.frame.height * 0.5 &&
+                $0.frame.midX > safari.frame.width * 0.65
+        }) {
+            close.tap()
+        } else {
+            // The strip between the two header controls has no action.
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.59, dy: 0.035)).tap()
+        }
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: tip)
+        _ = XCTWaiter.wait(for: [dismissed], timeout: 2)
+    }
+}
+
 /// Open the unmodified site in the simulator's Safari application. The
 /// loopback server has the same MIME and range behavior as static hosting.
 /// All interactions use accessibility elements and real simulated taps.
@@ -53,20 +78,18 @@ final class SafariTests: XCTestCase {
 
         XCTAssertTrue(web.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Play Drums'"))
             .firstMatch.waitForExistence(timeout: 40))
-        // A fresh Safari profile presents a one-time "View Bookmarks,
-        // Share Menu, and Open Tabs" tip that consumes the first outside tap.
-        // Dismiss it on the inert title without touching a playback control.
         let title = web.staticTexts["Signal Run"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 12))
-        let tip = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'View Bookmarks'")).firstMatch
-        _ = tip.waitForExistence(timeout: 4)
-        title.tap()
-        if tip.exists {
-            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: tip)
-            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 10), .completed)
-        }
+        dismissSafariTip(safari, web: web)
         evidence("Safari player")
         try tap("Next checkpoint")
+        // A late Safari tip may consume the first tap. Only repeat the tap
+        // if the playhead is still at the start and no jump appeared.
+        let jumped = web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Screen'")).firstMatch
+        if !jumped.waitForExistence(timeout: 4), web.staticTexts["0:00.0"].firstMatch.exists {
+            dismissSafariTip(safari, web: web)
+            try tap("Next checkpoint")
+        }
         verifyJump("Drums")
         try tap("Next checkpoint")
         verifyJump("Marimba")

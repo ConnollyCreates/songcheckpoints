@@ -9,17 +9,16 @@ final class SoundCloudTests: XCTestCase {
     func testLocalPlayerBootAndControls() async throws {
         let view = SoundCloudBridge.makeView()
         let bridge = SoundCloudBridge()
-        bridge.attach(to: view)
-        defer { bridge.detach() }
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = try XCTUnwrap(scene?.windows.first)
         view.frame = window.bounds
         window.addSubview(view)
-        defer { view.removeFromSuperview() }
+        bridge.attach(to: view)
+        defer { bridge.detach(); view.removeFromSuperview() }
         try await until("packaged player") {
-            (try? await view.evaluateJavaScript("typeof document.getElementById('open') === 'object' && typeof window.checkpointCommand === 'function'") as? Bool) == true
+            (try? await self.evaluate(view, "!!document.getElementById('open') && typeof window.checkpointCommand === 'function'") as? Bool) == true
         }
-        let worked = try await view.evaluateJavaScript("""
+        let worked = try await evaluate(view, """
             (() => {
                 const get=id=>document.getElementById(id);
                 get('link').value='https://example.org/invalid';
@@ -30,10 +29,11 @@ final class SoundCloudTests: XCTestCase {
             """)
         XCTAssertEqual(worked as? Bool, true)
         // A real postMessage from the page must reach the native command owner.
-        _ = try await view.evaluateJavaScript("""
+        _ = try await evaluate(view, """
             window.testEvents=[];
             window.checkpointCommand=(a,s,t)=>{testEvents.push([a,s,t]);return true};
             window.webkit.messageHandlers.checkpointHost.postMessage({kind:'state',playing:true,title:'Bridge test',artist:'',duration:19,position:1.5});
+            true;
             """)
         try await until("media activation") { SoundCloudBridge.active === bridge }
         let cc = MPRemoteCommandCenter.shared()
@@ -41,11 +41,12 @@ final class SoundCloudTests: XCTestCase {
         let previous = try XCTUnwrap(bridge.remote.handler(for: cc.previousTrackCommand))
         XCTAssertEqual(next(nil), .success)
         XCTAssertEqual(previous(nil), .success)
-        _ = try await DropCheckpointIntent().perform()
+        do { _ = try await DropCheckpointIntent().perform() }
+        catch { return XCTFail("SoundCloud Drop Checkpoint shortcut failed: \(error)") }
         try await until("remote and Siri commands") {
-            (try? await view.evaluateJavaScript("testEvents.length") as? Int) == 3
+            (try? await self.evaluate(view, "testEvents.length") as? Int) == 3
         }
-        let events = try await view.evaluateJavaScript("testEvents.map(e=>e[0]+' '+e[1]).sort().join(',')")
+        let events = try await evaluate(view, "testEvents.map(e=>e[0]+' '+e[1]).sort().join(',')")
         XCTAssertEqual(events as? String, "drop Siri,next Remote,previous Remote")
         bridge.detach()
         XCTAssertNil(SoundCloudBridge.active)
@@ -53,7 +54,69 @@ final class SoundCloudTests: XCTestCase {
     }
 
     @MainActor
+    func testMarksSurviveClosingAndRemainLiteralText() async throws {
+        let key = SoundCloudBridge.savedKey
+        let saved = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = try XCTUnwrap(scene?.windows.first)
+        for pass in 1...2 {
+            let view = SoundCloudBridge.makeView()
+            let bridge = SoundCloudBridge()
+            window.addSubview(view)
+            view.frame = window.bounds
+            bridge.attach(to: view)
+            defer { bridge.detach(); view.removeFromSuperview() }
+            try await until("player \(pass)") {
+                (try? await self.evaluate(view, "typeof window.checkpointCommand") as? String) == "function"
+            }
+            if pass == 1 {
+                let sent = try await evaluate(view, """
+                    (() => {
+                        const value = JSON.stringify({34:{title:'<i>My track</i>',link:'https://soundcloud.com/artist/signal-run',
+                          points:[{time:9.51,label:'" + window.unwanted + "'}],updated:1}});
+                        window.webkit.messageHandlers.checkpointHost.postMessage({kind:'marks',data:value});
+                        return value;
+                    })()
+                    """)
+                let json = try XCTUnwrap(sent as? String)
+                try await until("saving marks") { UserDefaults.standard.string(forKey: key) == json }
+            } else {
+                let restored = try await evaluate(view, """
+                    (() => {
+                        const row = document.querySelector('.reopen');
+                        const cue = JSON.parse(window.checkpointSaved)['34'].points[0];
+                        return row?.textContent === '<i>My track</i>1 checkpoint' && !row.querySelector('i') &&
+                          cue.time === 9.51 && cue.label === '" + window.unwanted + "';
+                    })()
+                    """)
+                XCTAssertEqual(restored as? Bool, true)
+                _ = try await evaluate(view, """
+                    document.querySelector('.forget').click();
+                    document.getElementById('forget').click();
+                    true;
+                    """)
+                try await until("forgetting marks") { UserDefaults.standard.string(forKey: key) == "{}" }
+            }
+        }
+    }
+
+    @MainActor
+    private func evaluate(_ view: WKWebView, _ script: String, line: UInt = #line) async throws -> Any? {
+        try await withCheckedThrowingContinuation { continuation in
+            view.evaluateJavaScript(script) { value, error in
+                if let error {
+                    print("SOUNDCLOUD: JavaScript at line \(line) failed. \(error)")
+                    continuation.resume(throwing: error)
+                } else { continuation.resume(returning: value) }
+            }
+        }
+    }
+
+    @MainActor
     private func until(_ reason: String, _ ready: @escaping @MainActor () async -> Bool) async throws {
+        print("SOUNDCLOUD: waiting for \(reason)")
         let deadline = Date().addingTimeInterval(70)
         while Date() < deadline {
             if await ready() { return }

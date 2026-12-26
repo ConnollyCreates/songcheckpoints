@@ -10,8 +10,9 @@ const clock=()=>performance.now();
 const key='checkpoints/sc/v1';
 const sample='https://soundcloud.com/nasa/sts-131-sound-of-launch';
 const external='https://w.soundcloud.com/player/';
-const say=(message,error=false)=>{
+const say=(message,error=false,transport=false)=>{
   $('status').textContent=message;
+  $('status').dataset.type=transport?'transport':'action';
   $('status').classList.toggle('error',error);
 };
 function post(kind,values={}){
@@ -44,29 +45,49 @@ try{
     if(points.length)records[id]={title:r.title.slice(0,180),link:trackLink(r.link),points,updated:Number(r.updated)||0};
   }
 }catch{warning();}
-let session=null, sdkPromise=null, dragging=false, editAt=-1, draft=0;
+let session=null, sdkPromise=null, dragging=false, editAt=-1, draft=0, forgetting=null;
 function showRecords(){
   const list=Object.entries(records).sort((a,b)=>b[1].updated-a[1].updated);
   $('saved').hidden=!list.length;
   $('recordings').replaceChildren();
   for(const [id,r] of list){
+    const row=document.createElement('div');
     const item=button('reopen',r.title,()=>openTrack(r.link,{id}));
     const details=document.createElement('small');
     details.textContent=r.points.length+' checkpoint'+(r.points.length===1?'':'s');
-    item.append(details);$('recordings').append(item);
+    const remove=button('forget','×',()=>{
+      forgetting=id;
+      $('forget-title').textContent=r.title;
+      $('confirm').showModal();
+    });
+    remove.setAttribute('aria-label','Forget '+r.title);
+    item.append(details);row.append(item,remove);$('recordings').append(row);
   }
 }
+function persist(){
+  const data=JSON.stringify(records);
+  try{
+    if(host)host.postMessage({kind:'marks',data});
+    else localStorage.setItem(key,data);
+  }catch{warning();}
+}
+$('keep').onclick=()=>$('confirm').close();
+$('forget').onclick=()=>{
+  if(forgetting&&records[forgetting]){
+    delete records[forgetting];persist();showRecords();
+  }
+  $('confirm').close();
+};
+$('confirm').onclose=()=>{forgetting=null};
 function storePoints(s){
   if(s!==session||!s.track)return;
   const {id,link,title}=s.track;
   s.points=loadMarks(s.points,s.track.duration);
-  if(s.points.length)records[id]={title,link,points:s.points,updated:Date.now()};
+  // A preview may omit the end of a track the listener marked earlier.
+  const points=loadMarks([...s.points,...s.outside],0);
+  if(points.length)records[id]={title,link,points,updated:Date.now()};
   else delete records[id];
-  const data=JSON.stringify(records);
-  try{
-    if(host)post('marks',{data});
-    else localStorage.setItem(key,data);
-  }catch{warning();}
+  persist();
   renderCues(s);
 }
 function enableForm(on){
@@ -151,7 +172,7 @@ async function openTrack(input,options={}){
   }
   unload();
   const s=session={link,request:new AbortController(),bound:[],mediaActions:[],playing:false,
-    remote:0,started:false,lastPaint:0,lastPublish:0,lastEvent:0,track:null,widget:null,points:[],lastCue:-2};
+    remote:0,started:false,check:0,lastPaint:0,lastPublish:0,lastEvent:0,track:null,widget:null,points:[],lastCue:-2};
   $('link').value=link;enableForm(false);
   const wasShort=!link.startsWith('https://soundcloud.com/');
   const unavailable='SoundCloud couldn’t load this track. Check your connection and try a public recording that allows embeds.';
@@ -177,7 +198,8 @@ async function openTrack(input,options={}){
     frame.setAttribute('allow','autoplay; encrypted-media');
     frame.setAttribute('scrolling','no');
     frame.referrerPolicy='no-referrer';
-    frame.src=external+'?url='+encodeURIComponent(target)+'&auto_play=false&visual=false&show_comments=false&hide_related=true&show_artwork=true&show_user=true&single_active=true';
+    const artwork=window.innerWidth>=500;
+    frame.src=external+'?url='+encodeURIComponent(target)+'&auto_play=false&visual=false&show_comments=false&hide_related=true&show_artwork='+artwork+'&show_user=true&single_active=true';
     $('widget').replaceChildren(frame);
     const widget=s.widget=SC.Widget(frame);
     function bind(name,callback){
@@ -197,6 +219,7 @@ async function openTrack(input,options={}){
           s.track=track;
           s.cursor=new SeekCursor(track.duration);
           s.points=loadMarks(records[track.id]?.points,track.duration);
+          s.outside=records[track.id]?.points.filter(p=>p.time>=track.duration)||[];
           if(options.sample&&track.id==='172461637'&&!s.points.length){
             s.points=loadMarks([{time:3,label:'Countdown'},{time:8,label:'Launch'},{time:14,label:'Climb'}],track.duration);
           }
@@ -208,28 +231,46 @@ async function openTrack(input,options={}){
     bind('ERROR',()=>fail(s,unavailable));
     bind('PLAY',e=>{
       if(!s.track)return;
-      clearTimeout(s.playWait);
-      const first=!s.started;
-      s.playing=s.started=true;
-      if(first&&s.cursor.pending)widget.seekTo(Math.round(s.cursor.pending.time*1000));
-      if(first&&!s.cursor.pending)say('Playing · Drop a checkpoint to save a moment.');
       observe(s,e?.currentPosition,true);
-      updatePlay(s);
+      // An initial seek can emit PLAY even though the widget remains paused.
+      // Claim media controls only after the widget confirms playback.
+      widget.getCurrentSound(item=>{
+        if(s===session&&item&&String(item.id)!==s.track.id)
+          fail(s,'The recording changed. Open its public link to start a separate set of checkpoints.');
+      });
+      confirmPlayback(s);
     });
     bind('PAUSE',e=>{
       if(!s.track)return;
-      clearTimeout(s.playWait);s.playing=false;
+      ++s.check;clearTimeout(s.playWait);s.playing=false;
       observe(s,e?.currentPosition,true);updatePlay(s);
+      if(!s.cursor.pending)say('Paused · '+format(s.cursor.value),false,true);
     });
     bind('PLAY_PROGRESS',e=>{if(s.track)observe(s,e?.currentPosition,false)});
     bind('SEEK',e=>{if(s.track)observe(s,e?.currentPosition,true)});
     bind('FINISH',()=>{
       if(!s.track)return;
-      s.playing=false;
+      ++s.check;clearTimeout(s.playWait);s.playing=false;
       s.cursor.pending=null;s.cursor.actual=s.track.duration;
-      updatePlay(s);paint(s);say('End of track · Tap Play to start again.');
+      updatePlay(s);paint(s);say('End of track · Tap Play to start again.',false,true);
     });
   }catch{fail(s,unavailable,wasShort);}
+}
+function confirmPlayback(s){
+  const ticket=++s.check;
+  s.widget.isPaused(paused=>{
+    if(s!==session||s.check!==ticket||typeof paused!=='boolean')return;
+    const first=!s.started;
+    s.playing=!paused;
+    if(!paused){
+      clearTimeout(s.playWait);s.started=true;
+      $('retry').hidden=true;
+      if(first&&s.cursor.pending)s.widget.seekTo(Math.round(s.cursor.pending.time*1000));
+      if(($('status').dataset.type==='transport'&&!s.cursor.pending)||$('status').classList.contains('error'))
+        say('Playing · Drop a checkpoint to save a moment.');
+    }
+    updatePlay(s);
+  });
 }
 function present(s,preview){
   $('entry').hidden=true;$('player').hidden=$('change').hidden=false;
@@ -242,7 +283,7 @@ function present(s,preview){
   $('remote').textContent='Remote jumps · 0';
   $('link').value=s.track.link;
   window.scrollTo(0,0);
-  say(preview?'SoundCloud is offering a preview.':'Tap Play, or Listen in browser in the player.');
+  say(preview?'SoundCloud is offering a preview.':'Tap Play, or Listen in browser in the player.',false,true);
   renderCues(s);
   installMedia(s);updatePlay(s);
   s.timer=setInterval(()=>{
@@ -253,6 +294,7 @@ function present(s,preview){
     }
     if((s.playing||s.cursor.pending)&&clock()-s.lastEvent>900){
       s.widget.getPosition(t=>{if(session===s)observe(s,t,true)});
+      confirmPlayback(s);
     }
   },600);
 }
@@ -343,7 +385,7 @@ function command(action,source='Screen',position){
     case 'pause':case 'stop':pause(s);break;
     case 'toggle':s.playing?pause(s):play(s);break;
     case 'next':case 'previous':jump(s,action,source);break;
-    case 'scrub':seek(s,position);break;
+    case 'scrub':seek(s,position);say('Position · '+format(s.cursor.value));break;
     case 'drop':saveHere(s);break;
     default:return false;
   }
@@ -450,7 +492,7 @@ document.addEventListener('visibilitychange',()=>{
   const s=session;
   if(document.hidden||!s?.track)return;
   s.widget.getPosition(t=>{if(s===session)observe(s,t,true)});
-  s.widget.isPaused(paused=>{if(session===s){s.playing=!paused;updatePlay(s)}});
+  confirmPlayback(s);
 });
 showRecords();
 })();

@@ -155,10 +155,14 @@ final class PlaybackTests: XCTestCase {
         service.play(songs: [.file(first), .demo])
         defer { service.stopSession() }
         try await eventually("imported audio") { service.isPlaying && service.position > 0 }
+        // Verify the requested location while stationary. On a loaded simulator
+        // more than 500 ms can elapse before the first poll after a running seek.
+        service.togglePlayPause()
+        try await eventually("pause imported audio") { !service.isPlaying && service.direct.rate == 0 }
         service.scrub(to: 24)
-        try await eventually("scrubbed") { abs(service.direct.currentTime().seconds - 24) < 0.5 }
+        try await eventually("scrubbed") { abs(service.direct.currentTime().seconds - 24) < 0.04 }
         let saved = try XCTUnwrap(service.dropCheckpoint(source: .app))
-        XCTAssertEqual(saved.time, 23.7, accuracy: 0.6)
+        XCTAssertEqual(saved.time, 23.7, accuracy: 0.04)
         saved.label = "Import test"
         CheckpointStore.save()
         let secondContext = ModelContext(Persistence.container)
@@ -168,6 +172,8 @@ final class PlaybackTests: XCTestCase {
         service.reloadCheckpoints()
         XCTAssertTrue(service.checkpointTimes.isEmpty)
         service.scrub(to: 79.3)
+        try await eventually("near natural end") { abs(service.direct.currentTime().seconds - 79.3) < 0.04 }
+        service.togglePlayPause()
         try await eventually("second track") {
             service.sessionIndex == 1 && service.isPlaying && service.position < 5
         }

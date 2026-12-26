@@ -1,6 +1,6 @@
 # Song Checkpoints
 
-Save moments inside a song and return to them with Next and Previous. This iPhone test build (0.2.0, iOS 17+) has an offline wheel test, Files playback and an Apple Music library player. Try the controls while parked.
+Save moments inside a song and return to them with Next and Previous. This iPhone test build (0.3.0, iOS 17+) supports the Music library, Files, an offline wheel test and public SoundCloud track links. Try the controls while parked.
 
 ## First minute
 
@@ -23,6 +23,17 @@ Save moments inside a song and return to them with Next and Previous. This iPhon
 - **Files** — Open **Library → Files → Import from Files**. Choose an unprotected MP3, M4A or WAV. For a wired transfer, put the file in the app’s Documents folder via [Apple file sharing](https://support.apple.com/en-us/120403), then browse to **On My iPhone → Checkpoints** in the picker. Importing creates a private copy. Removing it leaves the original and saved times intact. Import the same recording again to recover its marks.
 - **Browser fallback** — Open the web player in Safari. Tap Play, then Next, or import a recording through Library. Keep that tab open. The browser uses its own local storage. It cannot read the Music subscription library or share checkpoint data with the native app. Use normal browsing if you want to keep recordings.
 
+## Play a SoundCloud link
+
+1. In SoundCloud, choose **Share → Copy Link** on a public track. In the app or Safari player, open **Library → SoundCloud**. Paste the link and tap **Open track**. For a quick check, choose **Try the NASA launch** instead.
+2. Tap **Play**. On an iPhone, you may need to tap **Listen in browser** inside the player. Keep the SoundCloud screen visible. Tap **Drop checkpoint** to mark a moment, then use the sliders next to the row to name or adjust it. Tap the row to listen from that time.
+3. Use **Next** and **Previous**. Next moves ahead 15 seconds until you add checkpoints. After the last checkpoint, Next returns to the beginning of the same track. Previous goes back one cue if pressed within two seconds of a jump. For the 19-second NASA launch, try **0:03 → 0:08 → 0:03** in quick succession from the start.
+4. For the wheel test, start playback in the native app and watch **Remote jumps**. It counts commands that reached the screen. Confirm the actual audio moved too. A car, iOS or the embedded player may take over the controls, especially when locked. The on-screen controls still work while this page is active. Close the SoundCloud screen to return to your library.
+
+The [official SoundCloud player](https://developers.soundcloud.com/docs/api/html5-widget) streams a single public track with internet access. A developer account is unnecessary. Private tracks, sets and profiles are unsupported. Rights holders may disable embeds or allow only a preview. If a short link fails, open it in Safari and paste its full `soundcloud.com/artist/track` address. The sample uses [NASA’s public launch recording](https://soundcloud.com/nasa/sts-131-sound-of-launch).
+
+The player keeps public links, titles and your checkpoint times and labels on this device. Reopen a marked track in **SoundCloud → Saved tracks**. Use **×** there to forget a track even if its link has expired. The native app and Safari use separate stores. Leaving the player ends playback. No stream is copied into Files or mixed with the Music queue.
+
 ## What to test
 
 [Apple’s external event guidance](https://developer.apple.com/documentation/mediaplayer/handling-external-player-events-notifications) explains how Now Playing dispatches controls. The direct player uses AVPlayer, a playback audio session, background audio and registered media commands. A steering-wheel press must reach the phone’s active media player. This build has no separate CarPlay dashboard app.
@@ -40,7 +51,7 @@ The direct player always uses its own handlers. Apple Music queue changes can be
 ## Development
 
 - Run `swift test --package-path Packages/CheckpointCore` on Linux or macOS.
-- On a Mac with Xcode, XcodeGen and Node, run `xcodegen generate` and `bash scripts/test-iphone.sh`. Set `SC_LONG_TEST=1` for the additional ten-minute background test. The script serves the web assets on loopback for the iOS WebKit test.
+- On a Mac with Xcode, XcodeGen and Node, run `xcodegen generate` and `bash scripts/test-iphone.sh`. Set `SC_LONG_TEST=1` for the additional ten-minute background test. Set `SC_LIVE_TEST=1` to exercise the real SoundCloud widget with NASA’s public launch recording. Otherwise the SoundCloud checks stay local. The script serves the web assets on loopback for the iOS WebKit test.
 - For a local browser preview, run `cd web` then `npm run preview`. For browser tests run `npm ci --ignore-scripts`, `npx playwright install webkit chromium`, then `npm test`. The CI WebKit job uses macOS media decoders.
 - The static site consists of the files in `web/site` and a copy of `App/Resources/SignalRun.m4a` in the same output directory. The site makes no audio upload requests.
 - [Build](.github/workflows/build.yml) tests the core, WebKit, the iPhone simulator and a separate arm64 release binary. `python3 scripts/verify-ipa.py SongCheckpoints-unsigned.ipa` checks the payload. See [build notes](notes/commands.md). Simulator results cannot certify a physical steering wheel, an Apple Music account or device signing.

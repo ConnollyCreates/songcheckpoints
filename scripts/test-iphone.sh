@@ -30,7 +30,7 @@ if [[ "${SC_LONG_TEST:-0}" != 1 ]]; then
   selection=(-skip-testing:SongCheckpointsUITests/BackgroundTests)
 fi
 if [[ "${SC_LIVE_TEST:-0}" != 1 ]]; then
-  selection+=(-skip-testing:SongCheckpointsTests/LiveSoundCloudTests)
+  selection+=(-skip-testing:SongCheckpointsTests/LiveSoundCloudTests -skip-testing:SongCheckpointsUITests/LiveSoundCloudSafariTests)
 fi
 xcodebuild test -project SongCheckpoints.xcodeproj -scheme SongCheckpoints \
   ${selection[@]+"${selection[@]}"} \

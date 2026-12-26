@@ -56,12 +56,12 @@
       </button>
       <details id="privacy"><summary>Playback &amp; privacy</summary>
         <p>Opening a link or the sample contacts SoundCloud and loads its official player. SoundCloud handles the audio, any playback limits and its own cookies. An internet connection is required.</p>
-        <p>Only tracks you mark are remembered here. The title, public link, times and labels stay on this device, separate from your files and Music library. Remove all the cues on a track to forget it.</p>
+        <p>Only tracks you mark are remembered here. The title, public link, times and labels stay on this device, separate from your files and Music library. Tap × beside a saved track to forget it.</p>
         <a href="https://soundcloud.com/pages/privacy" target="_blank" rel="noopener noreferrer">SoundCloud privacy policy ↗</a>
       </details>
     </section>
     <section id="player" hidden>
-      <div class="track-info"><div><p class="eyebrow">SOUNDCLOUD</p><h2 id="track-title"></h2><p id="artist" class="muted"></p></div>
+      <div class="track-info"><div><div class="source"><p class="eyebrow">SOUNDCLOUD</p><p id="remote" class="muted" aria-live="polite">Remote jumps · 0</p></div><h2 id="track-title"></h2><p id="artist" class="muted"></p></div>
         <a id="source-link" class="round" title="Open on SoundCloud" aria-label="Open on SoundCloud" target="_blank" rel="noopener noreferrer">↗</a>
       </div>
       <div id="widget"></div>
@@ -77,12 +77,18 @@
         <p id="status" role="status"></p>
         <div class="marks-head"><h2>Checkpoints <span id="count"></span></h2><button id="tips">Help</button></div>
         <div id="marks"></div><p class="muted foot" id="hint"></p>
-        <p id="remote" class="muted" aria-live="polite">Remote jumps · 0</p>
         <button class="plain" id="retry" hidden>Reload this track</button>
       </div>
     </section>
     <p class="caution" id="storage" hidden></p>
   </main>
+  <dialog id="confirm" aria-labelledby="question"><div class="sheet">
+    <h2 id="question">Forget this track?</h2>
+    <p id="forget-title"></p>
+    <p class="muted">This removes all its checkpoints from this device.</p>
+    <button class="danger" id="forget">Forget track</button>
+    <button class="secondary" id="keep">Keep track</button>
+  </div></dialog>
   <dialog id="edit" aria-labelledby="editTitle"><div class="sheet">
     <div class="sheet-title"><button class="plain" id="cancel">Cancel</button><h2 id="editTitle">Edit cue</h2><button class="plain" id="save">Save</button></div>
     <output id="edit-time"></output>

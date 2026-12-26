@@ -40,13 +40,17 @@ final class LiveSoundCloudTests: XCTestCase {
             document.getElementById('play').click();
             for(let i=0;i<180;i++){
               const t=await new Promise(r=>widget.getPosition(r));
-              if(t>120)return 'yes';
+              if(t>120 && document.getElementById('play').getAttribute('aria-label')==='Pause')return 'yes';
               await new Promise(r=>setTimeout(r,100));
             }
             return document.getElementById('status').textContent;
             """)
         guard started == "yes" else { return XCTFail("No progress from the live player. \(started)") }
         let center = MPRemoteCommandCenter.shared()
+        for _ in 0..<50 {
+            if bridge.remote.handler(for: center.pauseCommand) != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let pause = try XCTUnwrap(bridge.remote.handler(for: center.pauseCommand))
         let play = try XCTUnwrap(bridge.remote.handler(for: center.playCommand))
         let next = try XCTUnwrap(bridge.remote.handler(for: center.nextTrackCommand))
@@ -105,8 +109,15 @@ final class LiveSoundCloudTests: XCTestCase {
 
     @MainActor
     private func run(_ view: WKWebView, _ source: String) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            view.callAsyncJavaScript(source, arguments: [:], in: nil, in: .page) { result in
+        // Bound every provider call, including getters whose callback never arrives.
+        let bounded = """
+            return await Promise.race([
+              (async()=>{ \(source) })(),
+              new Promise(resolve=>setTimeout(()=>resolve('SoundCloud call timed out'),40000))
+            ]);
+            """
+        return try await withCheckedThrowingContinuation { continuation in
+            view.callAsyncJavaScript(bounded, arguments: [:], in: nil, in: .page) { result in
                 continuation.resume(with: result.map { $0 as? String ?? "Unknown response" })
             }
         }

@@ -52,3 +52,6 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - On hosted simulators with neither a Now Playing panel nor a media control in the controls gallery, report the missing system test as skipped. Never record a simulated callback as a wheel press.
 - An overloaded iOS 26.5 runner took 30 seconds for one accessibility lookup. On an XCTest predicate timeout, compare the actual resolved button value and record the delay.
 - An iPhone 16e simulator delivered Pause at 0:25.7. Rewind before checking cue order and verify edit labels so a late test tap never renames or deletes a preset.
+- Use `SC_LIVE_TEST=1 bash scripts/test-iphone.sh` on macOS or include `[live-soundcloud]` in a task-branch push message to test the real widget with NASA’s nonmusical STS-131 launch recording.
+- Run `npx playwright test -c tests/playwright.config.cjs soundcloud.spec.cjs` from web for deterministic tests of the official interface without external audio.
+- SoundCloud can emit PLAY, PLAY_PROGRESS and SEEK on the first seek while isPaused() is still true. Check isPaused before updating transport state or registering native remote controls.
