@@ -25,3 +25,11 @@
 - Resolve public links through SoundCloud oEmbed and check the returned widget track ID. Keep marks keyed to that ID. Never save an audio stream, secret link, embed markup or developer credential.
 - The bundled native page uses a main-frame-only WKWebView bridge. UserDefaults stores cues independently from Safari. A new track owns the native media commands only after confirmed playback.
 - A received SoundCloud remote command is a request. Confirm the widget playhead moved and test the physical wheel while parked. Playback through WebKit remains sensitive to visibility and iOS audio routing.
+
+## Exact recordings and playlists
+
+- The owner prioritized community or creator checkpoints for the exact recording across listening setups. Keep each service in its own playback session and load matching marks without an automatic seek.
+- A pack carries metadata, has no verification authority and requires approval. Existing personal marks override it. Public examples are our own notes for historical NASA speech, with no implied endorsement.
+- Match Music store IDs or exact file digests locally. Device-only Music IDs never leave the phone. SoundCloud checks numeric IDs, length and any supplied version stamp. Titles, list position and ISRC alone are never sufficient.
+- Reread provider playlists instead of maintaining a stale imported copy. Do not add Spotify to a combined product. The trial’s service screens are simulations.
+- The lab keeps completed comparison sessions locally with explicit export and deletion. Separate scripted action counts from observed listener behavior. No remote collection.

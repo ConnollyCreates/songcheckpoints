@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 const {drop,limit,format,cueAt}=globalThis.CheckpointRules;
-const {trackLink,embedId,fromWidget,loadMarks,plan,SeekCursor}=globalThis.CheckpointCloud;
+const {sourceLink,trackLink,embedSource,fromWidget,loadMarks,plan,SeekCursor}=globalThis.CheckpointCloud;
 const $=id=>document.getElementById(id);
 const host=window.webkit?.messageHandlers?.checkpointHost;
 const clock=()=>performance.now();
@@ -42,10 +42,11 @@ try{
   for(const [id,r] of Object.entries(data)){
     if(!/^[1-9]\d{0,19}$/.test(id)||typeof r?.title!=='string'||!trackLink(r.link))continue;
     const points=loadMarks(r.points,0);
-    if(points.length)records[id]={title:r.title.slice(0,180),link:trackLink(r.link),points,updated:Number(r.updated)||0};
+    if(points.length)records[id]={title:r.title.slice(0,180),link:trackLink(r.link),points,durationMs:r.durationMs,version:r.version,updated:Number(r.updated)||0};
   }
 }catch{warning();}
 let session=null, sdkPromise=null, dragging=false, editAt=-1, draft=0, forgetting=null;
+const library=window.CloudLibrary.create({host,records,open:openTrack,warning});
 function showRecords(){
   const list=Object.entries(records).sort((a,b)=>b[1].updated-a[1].updated);
   $('saved').hidden=!list.length;
@@ -85,25 +86,30 @@ function storePoints(s){
   s.points=loadMarks(s.points,s.track.duration);
   // A preview may omit the end of a track the listener marked earlier.
   const points=loadMarks([...s.points,...s.outside],0);
-  if(points.length)records[id]={title,link,points,updated:Date.now()};
+  if(points.length)records[id]={title,link,points,updated:Date.now(),
+    durationMs:s.preview?records[id]?.durationMs:s.target.durationMs,
+    version:s.preview?records[id]?.version:s.target.version};
   else delete records[id];
+  if(!s.points.length&&s.suggestion.points.length)library.toggle(id,true);
+  s.selected={source:s.points.length?'personal':'none'};
   persist();
   renderCues(s);
 }
 function enableForm(on){
   $('open').disabled=!on;
-  $('open').textContent=on?'Open track':'Loading…';
+  $('open').textContent=on?'Open in player':'Loading…';
   $('link').disabled=!on;
   $('sample').disabled=!on;
   $('opening').hidden=on;
   $('abort').hidden=on;
-  $('recordings').inert=!on;
+  $('recordings').inert=$('sets').inert=$('pack-tools').inert=!on;
+  $('sample-set').disabled=!on;$('paste-open').disabled=!on;
 }
 function unload(){
   const old=session;
   session=null;
   if(old){
-    clearTimeout(old.timeout);clearTimeout(old.playWait);clearInterval(old.timer);
+    clearTimeout(old.timeout);clearTimeout(old.readWait);clearTimeout(old.playWait);clearInterval(old.timer);
     old.request.abort();
     if(old.widget){
       try{old.widget.pause();}catch{}
@@ -116,8 +122,10 @@ function unload(){
     post('closed');
   }
   dragging=false;editAt=-1;
-  $('edit').close();$('help').close();
+  $('edit').close();$('help').close();$('invite').close();
+  $('queue').hidden=true;
   $('widget').replaceChildren();
+  $('player').classList.remove('preparing');
   $('drop').disabled=true;
   $('retry').hidden=true;
   $('marks').replaceChildren();
@@ -156,50 +164,215 @@ async function resolveTrack(s){
     const api='https://soundcloud.com/oembed?format=json&url='+encodeURIComponent(s.link);
     const response=await fetch(api,{signal:s.request.signal,credentials:'omit',referrerPolicy:'no-referrer'});
     if(response.ok){
-      const id=embedId(await response.json());
-      if(id)return id;
+      const data=await response.json();
+      const source=embedSource(data);
+      if(source){
+        if(typeof data.title==='string')s.listName=data.title.slice(0,140);
+        return source;
+      }
       s.unsupported=true;
     }
   }catch{}finally{clearTimeout(timeout);}
   return null;
 }
+function frameReady(s,options,unavailable){
+  const widget=s.widget;
+  if(!s.isSet){readTrack(s,options.id||s.source?.id,unavailable);return;}
+  widget.getSounds(list=>{
+    if(session!==s)return;
+    if(!Array.isArray(list)||!list.length){fail(s,unavailable);return;}
+    if(options.offer&&!library.acceptOffer(options.offer,list)){
+      fail(s,'The playlist or pack changed, or your collection is full. No checkpoints were added.');return;
+    }
+    s.list=list;
+    widget.getCurrentSoundIndex(i=>{
+      if(session!==s)return;
+      const resume=options.resume;
+      if(resume&&!options.refreshed&&String(list[i]?.id)!==resume.recording){
+        // The owner may have reordered or trimmed the playlist. Reload paused
+        // with the new start index. Widget.skip would begin playback.
+        const found=list.findIndex(t=>String(t?.id)===resume.recording);
+        const start=found<0?0:found;
+        if(i!==start){openTrack(s.link,{resume:{...resume,index:start},refreshed:true});return;}
+      }
+      // The widget clears callbacks after delivering a getter. Re-entering
+      // getCurrentSoundIndex in its own callback loses the second read.
+      queueMicrotask(()=>readTrack(s,null,unavailable));
+    });
+  });
+}
+function changing(s){
+  ++s.check;
+  clearTimeout(s.playWait);clearTimeout(s.readWait);
+  $('edit').close();editAt=-1;dragging=false;
+  $('controls').inert=true;$('drop').disabled=true;
+  $('marks').replaceChildren();$('ticks').replaceChildren();
+  $('count').textContent='–';$('now-cue').textContent='';
+  $('source-info').textContent='Checking this recording…';
+  $('toggle-suggestions').hidden=true;
+  $('track-title').textContent='Loading next recording…';$('artist').textContent='';
+  $('source-link').removeAttribute('href');
+  $('queue').inert=true;
+  s.track=null;s.playing=false;s.points=[];s.outside=[];s.started=false;
+}
+// Only getCurrentSound can confirm the identity of a new recording. SoundCloud
+// can emit PAUSE / FINISH for the old item after changing the current index.
+// Ignore those timestamps and cancel stale asynchronous reads and editor state.
+function readTrack(s,expected,unavailable){
+  if(session!==s)return;
+  const ticket=++s.read;
+  const current=()=>s===session&&ticket===s.read;
+  changing(s);
+  const widget=s.widget;
+  const message=unavailable||'This recording is unavailable in the embedded player. Try another track.';
+  clearTimeout(s.timeout);s.timeout=setTimeout(()=>fail(s,message),18000);
+  function retry(){
+    if(current())s.readWait=setTimeout(read,200);
+  }
+  function read(){
+    if(!current())return;
+    const load=i=>{
+      if(!current())return;
+      widget.getCurrentSound(item=>{
+        if(!current())return;
+        if(s.isSet&&(!item?.permalink_url||String(s.list[i]?.id)!==String(item.id)||
+          (expected&&String(item.id)!==expected))){
+          retry();return;
+        }
+        widget.getDuration(ms=>{
+          if(!current())return;
+          const track=fromWidget(item,ms,expected);
+          if(!track){
+            if(s.isSet&&!ms&&!item?.duration){retry();return;}
+            fail(s,message);return;
+          }
+          clearTimeout(s.timeout);
+          s.index=i;s.track=track;s.cursor=new SeekCursor(track.duration);
+          s.lastPaint=s.lastEvent=s.lastPublish=0;
+          s.preview=item.policy==='SNIP'||Number(item.duration)>ms+2000;
+          s.outside=records[track.id]?.points.filter(p=>p.time>=track.duration)||[];
+          const personal=loadMarks(records[track.id]?.points,track.duration);
+          const {target,match,suggestion}=library.lookup(track,item,s.preview,personal);
+          s.target=target;s.suggestion=suggestion;s.selected=match;
+          s.points=match.points;
+          if(s.sample&&track.id==='172461637'&&!s.points.length){
+            s.points=loadMarks([{time:3,label:'Countdown'},{time:8,label:'Launch'},{time:14,label:'Climb'}],track.duration);
+            s.selected={source:'example',name:'Launch notes'};
+          }
+          // An old, locally marked track can be exported after a full reopen.
+          const old=records[track.id];
+          if(old&&!old.durationMs&&!s.preview){
+            old.durationMs=target.durationMs;old.version=target.version;persist();
+          }
+          if(s.isSet){s.list[i]=item;showQueue(s);library.remember(s);}
+          $('controls').inert=false;$('queue').inert=false;
+          present(s,s.preview);
+          if(s.isSet){
+            widget.getPosition(t=>{if(current())observe(s,t,true)});
+            confirmPlayback(s);
+          }
+        });
+      });
+    };
+    if(s.isSet)widget.getCurrentSoundIndex(load);else load(0);
+  }
+  read();
+}
+function showQueue(s){
+  const selector=$('song-picker');selector.replaceChildren();
+  s.list.forEach((item,i)=>{
+    const title=item?.title||'Track '+(i+1);
+    selector.add(new Option((i+1)+' · '+title,String(i)));
+  });
+  selector.value=String(s.index);
+  $('queue-label').textContent='Track '+(s.index+1)+' of '+s.list.length+'  ▾';
+  $('prev-song').disabled=s.index<=0;
+  $('next-song').disabled=s.index+1>=s.list.length;
+}
+function chooseSong(index){
+  const s=session;
+  if(!s?.isSet||!s.track||!Number.isInteger(index)||index<0||index>=s.list.length||s.index===index)return false;
+  const id=String(s.list[index]?.id||'');
+  // Disable all cue actions before starting an asynchronous track change.
+  changing(s);
+  s.widget.skip(index);
+  if(!s.track)readTrack(s,id||null);
+  return true;
+}
+function syncTrack(s){
+  if(session!==s||!s.isSet||!s.track)return;
+  const ticket=s.read;
+  s.widget.getCurrentSoundIndex(i=>{
+    if(session===s&&ticket===s.read&&i!==s.index&&Number.isInteger(i))queueMicrotask(()=>{if(ticket===s.read)readTrack(s)});
+  });
+}
+function refreshOrigin(s){
+  const source=s.selected.source;
+  const label=source==='personal'?'My checkpoints':source==='shared'?'Shared · '+s.selected.name:
+    source==='example'?'Example · '+s.selected.name:s.suggestion.points.length?'Suggestions hidden':
+    s.preview?'Preview · Shared cues off':'No match yet · Add your own';
+  $('source-info').textContent=label;$('source-info').dataset.source=source;
+  $('toggle-suggestions').hidden=!s.suggestion.points.length||source==='personal';
+  $('toggle-suggestions').textContent=source==='none'?'Show':'Hide';
+}
+$('toggle-suggestions').onclick=()=>{
+  const s=session;if(!s?.track||s.selected.source==='personal'||!s.suggestion.points.length)return;
+  const hide=s.selected.source!=='none';library.toggle(s.track.id,hide);
+  s.selected=hide?{source:'none'}:s.suggestion;
+  s.points=hide?[]:s.suggestion.points.map(p=>({...p}));
+  renderCues(s);
+};
+$('song-picker').onchange=e=>chooseSong(Number(e.target.value));
+$('next-song').onclick=()=>chooseSong(session?.index+1);
+$('prev-song').onclick=()=>chooseSong(session?.index-1);
 async function openTrack(input,options={}){
-  const link=trackLink(input);
+  if(library.receive(input))return;
+  const link=sourceLink(input);
   if(!link){
-    $('error').textContent='Paste one public SoundCloud track link. Private links, profiles and playlists can’t be opened here.';
+    $('error').textContent='Paste one public SoundCloud track or playlist. Private links and profiles can’t be opened here.';
     $('error').hidden=false;$('expand').hidden=true;
     return;
   }
   unload();
-  const s=session={link,request:new AbortController(),bound:[],mediaActions:[],playing:false,
+  const s=session={link,read:0,sample:!!options.sample,request:new AbortController(),bound:[],mediaActions:[],playing:false,
     remote:0,started:false,check:0,lastPaint:0,lastPublish:0,lastEvent:0,track:null,widget:null,points:[],lastCue:-2};
   $('link').value=link;enableForm(false);
   const wasShort=!link.startsWith('https://soundcloud.com/');
   const unavailable='SoundCloud couldn’t load this track. Check your connection and try a public recording that allows embeds.';
   s.timeout=setTimeout(()=>fail(s,unavailable,wasShort),28000);
   try{
-    const [SC,id]=await Promise.all([sdk(),resolveTrack(s)]);
+    const [SC,source]=await Promise.all([sdk(),resolveTrack(s)]);
     if(s!==session)return;
     if(s.unsupported){
-      fail(s,'Choose one public SoundCloud track. Private recordings, profiles and sets are unavailable here.');
+      fail(s,'Choose a public SoundCloud track or playlist. Private recordings and profiles are unavailable here.');
       return;
     }
-    if(!id&&!s.link.startsWith('https://soundcloud.com/')){
-      fail(s,'Open the shared link in a browser. Copy the full soundcloud.com/artist/track address and paste it here.',true);
+    if(!source&&!s.link.startsWith('https://soundcloud.com/')){
+      fail(s,'Open the shared link in a browser. Copy the full soundcloud.com address and paste it here.',true);
       return;
     }
-    if(options.id&&id&&options.id!==id){
+    s.source=source||((options.resume&&!wasShort)?{kind:'playlists',id:options.resume.id}:null);
+    s.isSet=source?source.kind==='playlists':link.includes('/sets/');
+    if(options.offer&&(!s.isSet||s.source?.id!==options.offer.id)){
+      fail(s,'This playlist identity could not be confirmed. No checkpoints were added.');return;
+    }
+    if((options.id&&(s.isSet||(source&&options.id!==source.id)))||
+       (options.resume&&(!s.isSet||s.source?.id!==options.resume.id))){
       fail(s,'This saved link now points to a different recording. Paste the original track’s current public link.');
       return;
     }
-    const target=id?'https://api.soundcloud.com/tracks/'+id:s.link;
+    const target=s.source?'https://api.soundcloud.com/'+s.source.kind+'/'+s.source.id:s.link;
     const frame=document.createElement('iframe');
-    frame.title='SoundCloud track player';
+    frame.title=s.isSet?'SoundCloud playlist player':'SoundCloud track player';
     frame.setAttribute('allow','autoplay; encrypted-media');
     frame.setAttribute('scrolling','no');
     frame.referrerPolicy='no-referrer';
     const artwork=window.innerWidth>=500;
-    frame.src=external+'?url='+encodeURIComponent(target)+'&auto_play=false&visual=false&show_comments=false&hide_related=true&show_artwork='+artwork+'&show_user=true&single_active=true';
+    frame.src=external+'?url='+encodeURIComponent(target)+'&auto_play=false&visual=false&show_comments=false&hide_related=true&show_artwork='+artwork+'&show_user=true&single_active=true'+
+      (s.isSet?'&start_track='+(options.resume?.index||0):'');
+    // A hidden iframe initializes its waveform canvas at zero width. Give
+    // the official player a layout box while its SDK prepares the recording.
+    $('player').classList.add('preparing');$('player').hidden=false;
     $('widget').replaceChildren(frame);
     const widget=s.widget=SC.Widget(frame);
     function bind(name,callback){
@@ -210,46 +383,34 @@ async function openTrack(input,options={}){
     bind('READY',()=>{
       if(s.track||s.preparing)return;
       s.preparing=true;
-      widget.getCurrentSound(item=>{
-        if(s!==session)return;
-        widget.getDuration(ms=>{
-          if(s!==session)return;
-          const track=fromWidget(item,ms,options.id||id);
-          if(!track){fail(s,unavailable);return;}
-          s.track=track;
-          s.cursor=new SeekCursor(track.duration);
-          s.points=loadMarks(records[track.id]?.points,track.duration);
-          s.outside=records[track.id]?.points.filter(p=>p.time>=track.duration)||[];
-          if(options.sample&&track.id==='172461637'&&!s.points.length){
-            s.points=loadMarks([{time:3,label:'Countdown'},{time:8,label:'Launch'},{time:14,label:'Climb'}],track.duration);
-          }
-          clearTimeout(s.timeout);
-          present(s,item.policy==='SNIP'||Number(item.duration)>ms+2000);
-        });
-      });
+      frameReady(s,options,unavailable);
     });
     bind('ERROR',()=>fail(s,unavailable));
+    const forCurrent=e=>s.track&&(!e?.soundId||String(e.soundId)===s.track.id);
     bind('PLAY',e=>{
+      if(s.isSet&&!forCurrent(e)){readTrack(s);return;}
       if(!s.track)return;
+      if(s.isSet)syncTrack(s);
       observe(s,e?.currentPosition,true);
       // An initial seek can emit PLAY even though the widget remains paused.
       // Claim media controls only after the widget confirms playback.
-      widget.getCurrentSound(item=>{
+      if(!s.isSet)widget.getCurrentSound(item=>{
         if(s===session&&item&&String(item.id)!==s.track.id)
           fail(s,'The recording changed. Open its public link to start a separate set of checkpoints.');
       });
       confirmPlayback(s);
     });
     bind('PAUSE',e=>{
-      if(!s.track)return;
+      if(!forCurrent(e))return;
       ++s.check;clearTimeout(s.playWait);s.playing=false;
       observe(s,e?.currentPosition,true);updatePlay(s);
       if(!s.cursor.pending)say('Paused · '+format(s.cursor.value)+' · Tap Play to continue.',false,true);
     });
-    bind('PLAY_PROGRESS',e=>{if(s.track)observe(s,e?.currentPosition,false)});
-    bind('SEEK',e=>{if(s.track)observe(s,e?.currentPosition,true)});
-    bind('FINISH',()=>{
-      if(!s.track)return;
+    bind('PLAY_PROGRESS',e=>{if(forCurrent(e))observe(s,e?.currentPosition,false)});
+    bind('SEEK',e=>{if(forCurrent(e))observe(s,e?.currentPosition,true)});
+    bind('FINISH',e=>{
+      if(!forCurrent(e))return;
+      if(s.isSet)queueMicrotask(()=>syncTrack(s));
       ++s.check;clearTimeout(s.playWait);s.playing=false;
       s.cursor.pending=null;s.cursor.actual=s.track.duration;
       updatePlay(s);paint(s);say('End of track · Tap Play to start again.',false,true);
@@ -273,6 +434,7 @@ function confirmPlayback(s){
   });
 }
 function present(s,preview){
+  $('player').classList.remove('preparing');
   $('entry').hidden=true;$('player').hidden=$('change').hidden=false;
   $('retry').hidden=true;$('drop').disabled=false;
   $('track-title').textContent=s.track.title;
@@ -280,20 +442,26 @@ function present(s,preview){
   $('source-link').href=s.track.link;
   $('total').textContent=format(s.track.duration,false);
   $('seek').max=s.track.duration;
-  $('remote').textContent='Remote jumps · 0';
-  $('link').value=s.track.link;
+  $('remote').textContent='Remote jumps · '+s.remote;
+  $('link').value=s.isSet?s.link:s.track.link;
+  $('queue').hidden=!s.isSet;
+  $('share-set').hidden=!s.isSet||!s.source?.id;
   window.scrollTo(0,0);
   say(preview?'SoundCloud is offering a preview.':'Tap Play, or Listen in browser in the player.',false,true);
   renderCues(s);
   installMedia(s);updatePlay(s);
+  clearInterval(s.timer);
   s.timer=setInterval(()=>{
     if(!s.track||s!==session)return;
+    if(s.isSet&&clock()-(s.lastSync||0)>1000){s.lastSync=clock();syncTrack(s);}
+    if(!s.track)return;
     const p=s.cursor.pending;
     if(p&&clock()>=p.expires){
       s.cursor.expire(clock());miss(s);paint(s);
     }
     if((s.playing||s.cursor.pending)&&clock()-s.lastEvent>900){
-      s.widget.getPosition(t=>{if(session===s)observe(s,t,true)});
+      const ticket=s.read;
+      s.widget.getPosition(t=>{if(session===s&&ticket===s.read)observe(s,t,true)});
       confirmPlayback(s);
     }
   },600);
@@ -370,6 +538,14 @@ function seek(s,time){
   paint(s);
 }
 function jump(s,direction,source){
+  if(s.isSet){
+    const {next,previous}=globalThis.CheckpointRules;
+    const result=direction==='next'?next(s.cursor.value,s.points,s.track.duration):previous(s.cursor.value,s.points);
+    if(typeof result==='string'&&chooseSong(s.index+(direction==='next'?1:-1))){
+      if(source==='Remote'){$('remote').textContent='Remote jumps · '+(++s.remote);post('jump',{direction,target:0})}
+      return;
+    }
+  }
   const target=plan(direction,s.cursor.value,s.points,s.track.duration);
   seek(s,target);
   const label=direction==='next'?'Next':'Previous';
@@ -396,6 +572,10 @@ function command(action,source='Screen',position){
 function installMedia(s){
   if(host||!navigator.mediaSession)return;
   const media=navigator.mediaSession;
+  if(s.mediaActions.length){
+    try{media.metadata=new MediaMetadata({title:s.track.title,artist:s.track.artist,album:'SoundCloud'})}catch{}
+    return;
+  }
   try{media.metadata=new MediaMetadata({title:s.track.title,artist:s.track.artist,album:'SoundCloud'})}catch{}
   const install=(name,action)=>{
     try{
@@ -410,7 +590,8 @@ function installMedia(s){
 }
 function cueName(s,i){return s.points[i].label||'Checkpoint '+(i+1)}
 function renderCues(s){
-  const list=$('marks'),ticks=$('ticks');
+  refreshOrigin(s);
+  const ticket=s.read,list=$('marks'),ticks=$('ticks');
   list.replaceChildren();ticks.replaceChildren();
   $('count').textContent=s.points.length;
   $('hint').textContent=s.points.length?'Tap a cue to jump. Use its sliders to edit.':'Drop a cue here. Next skips 15 seconds until you save one.';
@@ -420,14 +601,14 @@ function renderCues(s){
     const name=cueName(s,i),row=document.createElement('div');
     row.className='cue';
     const go=button('cue-go cue-play','',()=>{
-      if(session!==s)return;
+      if(session!==s||ticket!==s.read||!s.track)return;
       seek(s,cue.time);play(s);say(name+' · '+format(cue.time));
     });
     go.setAttribute('aria-label','Play '+name+' at '+format(cue.time));
     for(const [cls,value] of [['dot',symbol('play')],['cue-name',name],['cue-text',format(cue.time)]]){
       const part=document.createElement('span');part.className=cls;part.append(value);go.append(part);
     }
-    const edit=button('edit','',()=>openEdit(s,i));
+    const edit=button('edit','',()=>{if(session===s&&ticket===s.read&&s.track)openEdit(s,i)});
     edit.append(symbol('edit'));edit.setAttribute('aria-label','Edit '+name);
     row.append(go,edit);list.append(row);
   });
@@ -470,11 +651,28 @@ for(const btn of document.querySelectorAll('[data-by]')){
 $('seek').oninput=()=>{if(session?.track){dragging=true;paint(session);}};
 $('seek').onpointercancel=()=>{dragging=false;if(session?.track)paint(session)};
 $('seek').onchange=e=>{dragging=false;command('scrub','Screen',Number(e.target.value));};
+// Never inspect the clipboard in the background. Browsers that decline
+// access leave the ordinary field ready for the standard Paste menu.
+$('paste-open').onclick=async()=>{
+  try{
+    if(!navigator.clipboard?.readText)throw Error();
+    const value=await navigator.clipboard.readText();
+    if(session)return;
+    if(library.receive(value))return;
+    if(!sourceLink(value))throw Error();
+    openTrack(value);
+  }catch{
+    $('link').focus();$('link').select();
+    $('error').textContent='Paste a public SoundCloud link into the field, then tap Open in player.';
+    $('error').hidden=false;
+  }
+};
 $('form').onsubmit=e=>{e.preventDefault();openTrack($('link').value)};
 $('link').oninput=()=>{$('error').hidden=$('expand').hidden=true};
+$('share-set').onclick=()=>library.invite(session);
 $('sample').onclick=()=>openTrack(sample,{sample:true});
 $('change').onclick=$('abort').onclick=()=>{unload();window.scrollTo(0,0);$('link').select();};
-$('retry').onclick=()=>{if(session?.track)openTrack(session.track.link,{id:session.track.id})};
+$('retry').onclick=()=>{if(session?.track){const s=session;openTrack(s.link,s.isSet?{resume:s.source?{index:s.index,recording:s.track.id,id:s.source.id}:undefined}:{id:s.track.id})}};
 $('tips').onclick=()=>$('help').showModal();
 $('close-help').onclick=()=>$('help').close();
 for(const name of ['next','previous','drop','play']){
@@ -493,8 +691,23 @@ window.addEventListener('offline',()=>{
 document.addEventListener('visibilitychange',()=>{
   const s=session;
   if(document.hidden||!s?.track)return;
-  s.widget.getPosition(t=>{if(s===session)observe(s,t,true)});
+  const ticket=s.read;syncTrack(s);
+  s.widget.getPosition(t=>{if(s===session&&ticket===s.read)observe(s,t,true)});
   confirmPlayback(s);
 });
 showRecords();
+function invitation(){
+  if(!location.hash.startsWith('#cues='))return;
+  const input=location.hash;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  if($('incoming').open)$('incoming').close();
+  library.receive(input);
+}
+window.addEventListener('hashchange',invitation);
+invitation();
+if(window.checkpointIncoming){
+  const incoming=window.checkpointIncoming;
+  delete window.checkpointIncoming;
+  openTrack(incoming);
+}
 })();

@@ -22,6 +22,8 @@ final class PlayerService: ObservableObject {
     @Published private(set) var sessionIndex = 0
     @Published private(set) var currentTrack: TrackRecord?
     @Published private(set) var checkpointRecords: [CheckpointRecord] = []
+    @Published private(set) var sharedFrom: String?
+    @Published private(set) var sharedHidden = false
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
     @Published private(set) var isPlaying = false
@@ -114,6 +116,8 @@ final class PlayerService: ObservableObject {
         sessionIndex = 0
         currentTrack = nil
         checkpointRecords = []
+        sharedFrom = nil
+        sharedHidden = false
         position = 0
         duration = 0
         lastAction = "Stopped"
@@ -270,6 +274,7 @@ final class PlayerService: ObservableObject {
             lastAction = "Already marked at \(fmt(existing.time))"
             return existing
         }
+        if sharedFrom != nil { keepShared() }
         let checkpoint = CheckpointStore.addCheckpoint(time: time, to: track)
         reloadCheckpoints()
         lastAction = "Checkpoint saved at \(fmt(time))"
@@ -278,7 +283,42 @@ final class PlayerService: ObservableObject {
     }
 
     func reloadCheckpoints() {
+        sharedFrom = nil
+        sharedHidden = false
         checkpointRecords = currentTrack?.sortedCheckpoints ?? []
+        guard checkpointRecords.isEmpty, let track = currentTrack else { return }
+        let shelf = RecordingShelf.shared
+        guard let entry = shelf.entry(key: track.key, seconds: track.duration, includingHidden: true) else { return }
+        if shelf.snapshot.hidden.contains(track.key) { sharedHidden = true; return }
+        sharedFrom = shelf.snapshot.sources[track.key] ?? "Shared pack"
+        // Temporary objects carry the same timestamps through the existing jump
+        // engine. No SwiftData relationship is attached until an explicit edit.
+        checkpointRecords = entry.points.map { CheckpointRecord(time: $0.time, label: $0.label) }
+    }
+
+    func keepShared() {
+        guard sharedFrom != nil, let track = currentTrack, track.sortedCheckpoints.isEmpty else { return }
+        for point in checkpointRecords {
+            let copy = CheckpointRecord(time: point.time, label: point.label)
+            Persistence.context.insert(copy)
+            copy.track = track
+        }
+        // Deleting the last personal cue must not bring suggestions right back.
+        RecordingShelf.shared.hide(track.key, true)
+        CheckpointStore.save()
+        reloadCheckpoints()
+    }
+
+    func hideShared() {
+        guard sharedFrom != nil, let track = currentTrack else { return }
+        RecordingShelf.shared.hide(track.key, true)
+        reloadCheckpoints()
+    }
+
+    func showShared() {
+        guard let track = currentTrack else { return }
+        RecordingShelf.shared.hide(track.key, false)
+        reloadCheckpoints()
     }
 
     func restoreDemoCues() {
@@ -405,6 +445,7 @@ final class PlayerService: ObservableObject {
             duration = seconds
             currentTrack?.duration = seconds
             CheckpointStore.save()
+            reloadCheckpoints()
         }
         let ready = isLoading
         if ready {
@@ -435,6 +476,7 @@ final class PlayerService: ObservableObject {
             duration = seconds
             currentTrack?.duration = seconds
             CheckpointStore.save()
+            reloadCheckpoints()
         }
 
         // The system may already have stopped the current copy. Keep the last

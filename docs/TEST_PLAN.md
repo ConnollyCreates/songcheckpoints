@@ -25,7 +25,7 @@ Use the native app first. Keep it visible and connected to the internet. If inst
 - [ ] Choose **Library → SoundCloud → Try the NASA launch**. Tap **Play** or **Listen in browser** inside the player. The title should be **STS-131: Sound of Launch**.
 - [ ] Within the opening seconds press wheel Next twice and then Previous promptly. With the default cues you should hear jumps to **0:03 → 0:08 → 0:03**. If needed, pause and drag the slider to zero to repeat. After two seconds, Previous returns to the current cue.
 - [ ] Confirm **Remote jumps** increments with each wheel press and the displayed time and sound change. Compare the phone’s Control Center and the on-screen Next button. Only the remote route increments the counter. Record any difference between this result and Signal Run. The native Test Log reports the command and the requested destination.
-- [ ] Choose **Change track**. In SoundCloud, open a public track and choose **Share → Copy Link**. Paste it, select **Open track** and play it inside Checkpoints. If the short link fails, copy the final track address from Safari. Check whether the creator permits the full track to play.
+- [ ] Choose **Library**. In SoundCloud, open a public track and choose **Share → Copy Link**. Paste it, select **Open in player** and play it inside Checkpoints. If the short link fails, copy the final track address from Safari. Check whether the creator permits the full track to play.
 - [ ] Drop two checkpoints. Pause, rename one with its sliders and tap **Save**. Close this player, reopen SoundCloud and select the track in **Saved tracks**. Tap your renamed cue and confirm playback resumes from it.
 - [ ] While parked, compare screen-on and locked playback. iOS or the embedded player may take over media buttons or suspend the web view. If that happens, reopen the screen to use the phone controls. For predictable offline playback, use Signal Run or an unprotected file.
 
@@ -60,3 +60,13 @@ Use the **Test Log** flag before each test to number your observations. The demo
 | `AUDIO` | An audio route changed or the session was interrupted. |
 
 Use **Test Log → Share → Save to Files** for a copy. Only share a reviewed log if you choose to. Record the iPhone model, iOS version, connection type, song source, screen state, marker number and perceived delay alongside it. The simulator can test the app’s handlers and media playback. Actual account permissions, wheel routing and locked-device behavior require this test.
+
+## Check a playlist while parked
+
+- [ ] Choose **Try the Apollo playlist** in SoundCloud. It should open paused on track 1 with **Goodnight** at 2.3 seconds. Tap it and check that you hear the next part.
+- [ ] Use the upper right arrow. Track 2 should offer **Liftoff** at 11.7 seconds. Tap it and leave the set running. Track 3 should load its own **Houston replies** cue. Track 4 is a shorter cut and must have no such cue.
+- [ ] On track 3, open the cue editor then let the song change. Verify that the editor closes and the new recording keeps its own marks. Reopen the playlist from the library and check the same recording is selected, paused.
+- [ ] Try **Next** between checkpoints and at the last cue, then compare the actual playhead with the remote counter. Screen, headset, wheel and lock-screen results must be recorded separately.
+- [ ] Mark two songs. Copy a playlist invitation and open it in a second installation. Check that declining leaves the device unchanged. Accept it, try an unmarked track and edit one cue. Reopening the original invitation must preserve the listener’s edit.
+- [ ] Run the [Music and Files pack test](PLAYLISTS.md). For Apple Music use two existing playlists containing the same Music ID. Test an alternate recording with the same name and a device-only song. Record any unavailability separately from missing cues.
+- [ ] If using the Share Sheet, run the optional shortcut with a public set. It should open the player without starting audio. A private link should be refused.

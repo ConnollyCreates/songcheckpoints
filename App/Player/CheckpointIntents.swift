@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import Combine
 
 // Siri and Back Tap can request these App Intents in an active session.
 // Lock-screen availability depends on the phone's settings and playback.
@@ -52,6 +53,34 @@ struct DropCheckpointIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         if let cloud = SoundCloudBridge.active { cloud.command("drop", source: "Siri") }
         else { try currentPlayer().dropCheckpoint(source: .siri) }
+        return .result()
+    }
+}
+
+/// A user-created Shortcut can pass its Share Sheet input to this action.
+/// This target runs in the app, without opening a URL scheme or a second
+/// executable. The same strict link validator gates all network requests.
+@MainActor
+final class SoundCloudInbox: ObservableObject {
+    struct Request: Identifiable {
+        let id = UUID()
+        let link: String?
+    }
+    static let shared = SoundCloudInbox()
+    @Published var request: Request?
+}
+
+struct OpenSoundCloudPlaylistIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open SoundCloud in Checkpoints"
+    static let description = IntentDescription("Open a public track or playlist link. Tap a checkpoint to play.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Track or playlist link")
+    var link: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        SoundCloudInbox.shared.request = .init(link: link)
         return .result()
     }
 }

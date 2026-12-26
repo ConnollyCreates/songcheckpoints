@@ -17,7 +17,9 @@ struct LibraryView: View {
     @State private var scope: Scope = .songs
     @State private var loaded = false
     @State private var pickingFile = false
-    @State private var showSoundCloud = false
+    @ObservedObject private var shelf = RecordingShelf.shared
+    @AppStorage("library.lastPlaylist") private var lastPlaylist = ""
+    @State private var showingPacks = false
     @State private var importing = false
     @State private var message: String?
     @State private var removal: AudioFile?
@@ -45,7 +47,7 @@ struct LibraryView: View {
                     }
                     Section {
                         Button {
-                            showSoundCloud = true
+                            SoundCloudInbox.shared.request = .init(link: nil)
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "waveform")
@@ -54,7 +56,7 @@ struct LibraryView: View {
                                     .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("SoundCloud").font(.headline).foregroundStyle(.primary)
-                                    Text("Open a public track link").font(.subheadline).foregroundStyle(.secondary)
+                                    Text("Open a public playlist or track").font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
@@ -64,6 +66,12 @@ struct LibraryView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Open SoundCloud")
                         .accessibilityIdentifier("soundCloud")
+                        if let recent = playlists.first(where: { String($0.persistentID) == lastPlaylist }) {
+                            Button { openPlaylist(recent) } label: {
+                                Label("Play again · \(recent.name ?? "Playlist")", systemImage: "play.circle.fill")
+                                    .lineLimit(1)
+                            }
+                        }
                     }
                 }
                 Section {
@@ -91,10 +99,18 @@ struct LibraryView: View {
             }
             .listSectionSpacing(16)
             .navigationTitle("Library")
-            .sheet(isPresented: $showSoundCloud) {
-                SoundCloudView().presentationDragIndicator(.visible)
+            .sheet(isPresented: $showingPacks) {
+                CheckpointPacksView(records: tracks)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showingPacks = true } label: {
+                        Label("Packs", systemImage: "person.2")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .accessibilityLabel("Checkpoint packs")
+                    .accessibilityIdentifier("openPacks")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { pickingFile = true } label: {
                         Label("Import audio", systemImage: "square.and.arrow.down")
@@ -166,7 +182,10 @@ struct LibraryView: View {
                 Button {
                     start(matches.map(PlaybackSong.music), at: index)
                 } label: {
-                    SongRow(song: .music(item), count: counts[LibraryAccess.key(for: item)] ?? 0)
+                    let key = LibraryAccess.key(for: item)
+                    let personal = counts[key] ?? 0
+                    let shared = shelf.entry(key: key, seconds: item.playbackDuration)?.points.count
+                    SongRow(song: .music(item), count: personal > 0 ? personal : (shared ?? 0))
                 }
                 .foregroundStyle(.primary)
             }
@@ -177,7 +196,7 @@ struct LibraryView: View {
             }
             ForEach(matches, id: \.persistentID) { playlist in
                 Button {
-                    start(playlist.items.filter { $0.mediaType.contains(.music) }.map(PlaybackSong.music), at: 0)
+                    openPlaylist(playlist)
                 } label: {
                     HStack {
                         Image(systemName: "music.note.list").foregroundStyle(.tint)
@@ -259,6 +278,12 @@ struct LibraryView: View {
         catch { message = error.localizedDescription }
         loaded = true
         DiagnosticsLog.shared.log("APP", "Loaded \(songs.count) songs, \(playlists.count) playlists, \(files.count) local files")
+    }
+
+    private func openPlaylist(_ playlist: MPMediaPlaylist) {
+        let songs = playlist.items.filter { $0.mediaType.contains(.music) }.map(PlaybackSong.music)
+        if !songs.isEmpty { lastPlaylist = String(playlist.persistentID) }
+        start(songs, at: 0)
     }
 
     private func start(_ songs: [PlaybackSong], at index: Int) {

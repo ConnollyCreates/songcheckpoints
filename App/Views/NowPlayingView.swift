@@ -121,6 +121,19 @@ struct NowPlayingView: View {
             }
 
             Section {
+                if let name = player.sharedFrom {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Shared · \(name)", systemImage: "person.2").font(.subheadline)
+                        HStack {
+                            Button("Keep my own copy") { player.keepShared() }
+                            Spacer()
+                            Button("Hide") { player.hideShared() }
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                } else if player.sharedHidden {
+                    Button("Show shared checkpoints") { player.showShared() }
+                }
                 if player.checkpointRecords.isEmpty {
                     Text("Tap Drop Checkpoint at a moment you want to replay. Until then, Next skips \(Int(AppSettings.skipInterval)) seconds.")
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -145,15 +158,18 @@ struct NowPlayingView: View {
                             .disabled(!player.canControl)
                             .accessibilityLabel("Play \(point.label) at \(TimeFormat.string(point.time))")
                             .accessibilityIdentifier("cue\(index)")
-                            Button { editing = point } label: {
-                                Image(systemName: "slider.horizontal.3")
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Rectangle())
+                            if player.sharedFrom == nil {
+                                Button { editing = point } label: {
+                                    Image(systemName: "slider.horizontal.3")
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Edit \(point.label.isEmpty ? "checkpoint \(index + 1)" : point.label)")
+                                .accessibilityIdentifier("editPoint\(index)")
                             }
-                            .accessibilityLabel("Edit \(point.label.isEmpty ? "checkpoint \(index + 1)" : point.label)")
-                            .accessibilityIdentifier("editPoint\(index)")
                         }
                         .buttonStyle(.borderless)
+                        .deleteDisabled(player.sharedFrom != nil)
                         .listRowInsets(.init(top: 2, leading: 16, bottom: 2, trailing: 6))
                     }
                     .onDelete(perform: deleteCheckpoints)
@@ -165,7 +181,9 @@ struct NowPlayingView: View {
                     Text("\(player.checkpointRecords.count)").monospacedDigit()
                 }
             } footer: {
-                if !player.checkpointRecords.isEmpty {
+                if player.sharedFrom != nil {
+                    Text("Tap a row to jump. Keep a copy or drop a new cue to make your own version.")
+                } else if !player.checkpointRecords.isEmpty {
                     Text("Tap a row to play. Use the sliders to edit or swipe left to delete.")
                 }
             }
@@ -183,6 +201,7 @@ struct NowPlayingView: View {
     }
 
     private func deleteCheckpoints(at offsets: IndexSet) {
+        guard player.sharedFrom == nil else { return }
         let doomed = offsets.compactMap { player.checkpointRecords.indices.contains($0) ? player.checkpointRecords[$0] : nil }
         for point in doomed { CheckpointStore.delete(point) }
         player.reloadCheckpoints()

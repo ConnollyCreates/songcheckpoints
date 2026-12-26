@@ -9,6 +9,7 @@ import MediaPlayer
 @MainActor
 final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     static private(set) weak var active: SoundCloudBridge?
+    static let collectionKey = "soundcloud.collection.v1"
     static let savedKey = "soundcloud.cues.v1"
     private static let handler = "checkpointHost"
     private let page = Bundle.main.url(forResource: "soundcloud", withExtension: "html")
@@ -18,6 +19,7 @@ final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
     private var observers: [NSObjectProtocol] = []
     private var idleBefore: Bool?
     let remote = RemoteControls()
+    var incomingLink: String?
     var onExit: (() -> Void)?
     var onFailure: (() -> Void)?
 
@@ -42,10 +44,19 @@ final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
         let controller = view.configuration.userContentController
         controller.add(self, name: Self.handler)
         // Serialize as a quoted string so a cue name can never become script.
+        let collection = UserDefaults.standard.string(forKey: Self.collectionKey) ?? "{}"
+        let collectionLiteral = (try? JSONEncoder().encode(collection)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"{}\""
+        controller.addUserScript(WKUserScript(source: "window.checkpointCollection = \(collectionLiteral);",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let saved = UserDefaults.standard.string(forKey: Self.savedKey) ?? "{}"
         let literal = (try? JSONEncoder().encode(saved)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"{}\""
         controller.addUserScript(WKUserScript(source: "window.checkpointSaved = \(literal);",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if let incomingLink, let bytes = try? JSONEncoder().encode(incomingLink),
+           let literal = String(data: bytes, encoding: .utf8) {
+            controller.addUserScript(WKUserScript(source: "window.checkpointIncoming = \(literal);",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         view.navigationDelegate = self
         view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         let center = NotificationCenter.default
@@ -94,14 +105,14 @@ final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
             release()
             onExit?()
         case "closed": release()
-        case "marks":
+        case "marks", "collection":
             guard let data = body["data"] as? String, data.utf8.count <= 1_500_000,
                   let object = try? JSONSerialization.jsonObject(with: Data(data.utf8)),
                   object is [String: Any] else {
                 browser.evaluateJavaScript("window.checkpointStorageFailure?.()")
                 return
             }
-            UserDefaults.standard.set(data, forKey: Self.savedKey)
+            UserDefaults.standard.set(data, forKey: kind == "collection" ? Self.collectionKey : Self.savedKey)
         case "state":
             guard let title = body["title"] as? String, let artist = body["artist"] as? String,
                   let duration = body["duration"] as? Double, let position = body["position"] as? Double,

@@ -5,6 +5,7 @@ enum AppTab: Hashable {
 }
 
 struct RootView: View {
+    @ObservedObject private var soundCloud = SoundCloudInbox.shared
     @State private var tab: AppTab = .library
 
     var body: some View {
@@ -24,6 +25,11 @@ struct RootView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
+        }
+        .sheet(item: $soundCloud.request) { request in
+            SoundCloudView(incomingLink: request.link)
+                .id(request.id)
+                .presentationDragIndicator(.visible)
         }
         .safeAreaInset(edge: .top) {
             if Persistence.isTemporary {

@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="cloud.css">
   <script defer src="rules.js"></script>
   <script defer src="sc-track.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="cloud-library.js"></script>
   <script defer src="cloud.js"></script>
 </head>
 <body>
@@ -30,39 +32,67 @@
   <main>
     <header class="brand">
       <a id="back" class="back" href="./"><svg><use href="#i-arrow"/></svg>Checkpoints</a>
-      <button id="change" class="chip" hidden><svg><use href="#i-link"/></svg>Change track</button>
+      <button id="change" class="chip" hidden><svg><use href="#i-link"/></svg>Library</button>
     </header>
     <section id="entry">
       <div class="lead">
         <div class="meter" aria-hidden="true"><svg><use href="#i-meter"/></svg></div>
         <h1>SoundCloud</h1>
-        <p>Save your favorite moments in a public track.</p>
+        <p>Open a playlist once. Checkpoints follow each recording.</p>
       </div>
+      <section id="recent-sets" hidden><h2>Pick up a playlist</h2><div id="sets"></div></section>
       <form id="form">
-        <label for="link">Track link</label>
-        <input type="text" id="link" inputmode="url" enterkeyhint="go" placeholder="soundcloud.com/artist/track" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" maxlength="3000">
-        <button id="open" class="primary" type="submit">Open track</button>
+        <div class="space-link"><label for="link">Public track or playlist</label><button type="button" class="plain" id="paste-open">Paste &amp; open</button></div>
+        <input type="text" id="link" inputmode="url" enterkeyhint="go" placeholder="Paste a SoundCloud link" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" maxlength="16500">
+        <button id="open" class="primary" type="submit">Open in player</button>
       </form>
       <p id="opening" class="muted" role="status" hidden>Opening SoundCloud…</p>
       <button class="plain" id="abort" hidden>Cancel</button>
       <p id="error" class="caution" role="alert" hidden></p>
       <a id="expand" class="plain" target="_blank" rel="noopener noreferrer" hidden>Open the shared link in a browser ↗</a>
-      <p class="muted tip">In SoundCloud, choose Share → Copy Link. Paste it here. The artist must allow playback in an embedded player.</p>
+      <p class="muted tip">In SoundCloud, tap Share → Copy Link. The artist must allow embedded playback.</p>
       <section id="saved" hidden><h2>Saved tracks</h2><div id="recordings"></div></section>
+      <button id="sample-set" class="sample" aria-label="Try the Apollo playlist">
+        <span class="sample-icon"><svg><use href="#i-play"/></svg></span>
+        <span>Try the Apollo playlist<small>11 recordings · Example checkpoints</small></span>
+        <svg class="reverse"><use href="#i-arrow"/></svg>
+      </button>
       <button id="sample" class="sample" aria-label="Try the NASA launch">
         <span class="sample-icon"><svg><use href="#i-play"/></svg></span>
         <span>Try the NASA launch<small>19 seconds · 3 example checkpoints</small></span>
         <svg class="reverse"><use href="#i-arrow"/></svg>
       </button>
+      <details id="pack-tools">
+        <summary>Share or add checkpoints</summary>
+        <p class="muted" id="pack-active"></p>
+        <p class="muted">Paste a pack from someone you trust, or open a JSON file. Review it here before adding it. Your edits always take priority.</p>
+        <input type="file" id="pack-file" accept=".json,application/json" aria-label="Choose checkpoint pack">
+        <textarea id="pack-json" rows="3" placeholder="Paste a checkpoint pack" aria-label="Checkpoint pack" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="500001"></textarea>
+        <button class="secondary" id="review-pack">Review pack</button>
+        <p id="pack-summary" role="status"></p>
+        <button class="primary" id="accept-pack" hidden>Add checkpoints</button>
+        <button class="plain" id="clear-pack" hidden>Remove added checkpoints</button>
+        <h2>Make a pack</h2>
+        <p class="muted">Includes times, labels and recording IDs for your marked SoundCloud tracks with a known length. No audio, history or playlist links. Reopen older marks to include them.</p>
+        <button class="secondary" id="export-pack">Prepare my checkpoints</button>
+        <button class="primary" id="copy-pack" hidden>Copy pack</button>
+        <a class="plain" id="download-pack" hidden download="My-Checkpoints.json">Save JSON file</a>
+      </details>
+      <a id="study-link" class="study-link" href="playlist-lab.html" hidden>Compare playlist designs <span>↗</span></a>
       <details id="privacy"><summary>Playback &amp; privacy</summary>
         <p>Opening a link or the sample contacts SoundCloud and loads its official player. SoundCloud handles the audio, any playback limits and its own cookies. An internet connection is required.</p>
-        <p>Only tracks you mark are remembered here. The title, public link, times and labels stay on this device, separate from your files and Music library. Tap × beside a saved track to forget it.</p>
+        <p>This device saves up to 12 recent public playlists, your place by recording, packs you approve and personal marks. Tap × to remove a playlist shortcut or forget a saved track. Removing a shortcut keeps your marks. Example checkpoints are by Song Checkpoints, with no endorsement from NASA.</p>
         <a href="https://soundcloud.com/pages/privacy" target="_blank" rel="noopener noreferrer">SoundCloud privacy policy ↗</a>
       </details>
     </section>
     <section id="player" hidden>
       <div class="track-info"><div><div class="source"><p class="eyebrow">SOUNDCLOUD</p><p id="remote" class="muted" aria-live="polite">Remote jumps · 0</p></div><h2 id="track-title"></h2><p id="artist" class="muted"></p></div>
         <a id="source-link" class="round" title="Open on SoundCloud" aria-label="Open on SoundCloud" target="_blank" rel="noopener noreferrer">↗</a>
+      </div>
+      <div id="queue" hidden>
+        <button id="prev-song" aria-label="Previous song"><svg><use href="#i-arrow"/></svg></button>
+        <label><span id="queue-label"></span><select id="song-picker" aria-label="Choose song"></select></label>
+        <button id="next-song" aria-label="Next song"><svg class="reverse"><use href="#i-arrow"/></svg></button>
       </div>
       <div id="widget"></div>
       <div id="controls">
@@ -76,12 +106,28 @@
         <button id="drop" class="primary" disabled><svg><use href="#i-flag"/></svg>Drop checkpoint</button>
         <p id="status" role="status"></p>
         <div class="marks-head"><h2>Checkpoints <span id="count"></span></h2><button id="tips">Help</button></div>
+        <div class="byline"><p id="source-info" role="status"></p><button id="toggle-suggestions" class="plain" hidden>Hide</button></div>
         <div id="marks"></div><p class="muted foot" id="hint"></p>
+        <button class="secondary" id="share-set" hidden>Share playlist &amp; checkpoints</button>
         <button class="plain" id="retry" hidden>Reload this track</button>
       </div>
     </section>
     <p class="caution" id="storage" hidden></p>
   </main>
+  <dialog id="invite" aria-labelledby="invite-title"><div class="sheet">
+    <div class="sheet-title"><h2 id="invite-title">Share this playlist</h2><button class="plain" id="close-invite">Done</button></div>
+    <p id="invite-summary" role="status"></p>
+    <p class="muted" id="invite-note"></p>
+    <textarea id="invite-code" rows="3" readonly aria-label="Playlist invitation"></textarea>
+    <button id="copy-invite" class="primary">Copy invitation</button>
+  </div></dialog>
+  <dialog id="incoming" aria-labelledby="incoming-title"><div class="sheet">
+    <h2 id="incoming-title">Playlist with checkpoints</h2>
+    <p id="incoming-summary"></p><p id="incoming-link" class="muted"></p>
+    <p class="muted">Unverified sender. Only accept packs you trust. Updates can replace shared cues for these songs. Your personal edits stay private.</p>
+    <button id="receive" class="primary">Add and open playlist</button>
+    <button id="decline" class="plain">Cancel</button>
+  </div></dialog>
   <dialog id="confirm" aria-labelledby="question"><div class="sheet">
     <h2 id="question">Forget this track?</h2>
     <p id="forget-title"></p>
@@ -102,9 +148,10 @@
   </div></dialog>
   <dialog id="help" aria-labelledby="helpTitle"><div class="sheet">
     <div class="sheet-title"><h2 id="helpTitle">Using SoundCloud</h2><button class="plain" id="close-help">Done</button></div>
-    <p>Tap Play. If iPhone asks, tap <strong>Listen in browser</strong> inside the SoundCloud player. Some recordings are previews or can’t be embedded.</p>
+    <p>Tap Play to begin. If iPhone asks, tap <strong>Listen in browser</strong> inside the SoundCloud player. Some recordings are previews or can’t be embedded.</p>
     <p>Tap Drop checkpoint to mark the current time. During playback the marker is placed 0.3 seconds earlier. Tap a row to jump to it, or its sliders to edit it. If Safari selects the time and stays paused, tap Play to start there.</p>
-    <p>Next goes to the next saved moment, then back to the beginning. Without cues it skips 15 seconds. Previous within two seconds goes back one cue.</p>
+    <p>Next goes to the next checkpoint, then to the next song in a playlist. On a single track it wraps to the beginning. Without cues it skips 15 seconds. The arrows above the player change songs. The last recording is remembered when you return.</p>
+    <p>Shared marks appear only when a pack or example matches this recording. Editing makes a personal copy. Hide turns them off for this recording. Your own marks are never replaced by a pack.</p>
     <p>While parked, keep this screen open and try your wheel. The remote count shows jumps that reached this player. If the phone routes buttons elsewhere, use the on-screen controls.</p>
   </div></dialog>
 </body>

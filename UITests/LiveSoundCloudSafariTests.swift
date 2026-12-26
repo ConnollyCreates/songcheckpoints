@@ -64,7 +64,7 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         }
         capture("Safari SoundCloud playback")
         print("SOUNDCLOUD: Safari playhead advanced after tapping the 0:08 cue")
-        let change = button("Change track")
+        let change = button("Library")
         XCTAssertTrue(change.waitForExistence(timeout: 8))
         change.tap()
         XCTAssertTrue(sample.waitForExistence(timeout: 18))

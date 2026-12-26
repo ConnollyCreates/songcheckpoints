@@ -1,10 +1,60 @@
 import XCTest
+import CheckpointCore
 import MediaPlayer
 import AVFoundation
 import SwiftData
 @testable import SongCheckpoints
 
 final class PlaybackTests: XCTestCase {
+    @MainActor
+    func testSharedPackFollowsExactFileAcrossQueueAndProtectsPersonalEdits() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = try XCTUnwrap(Bundle.main.url(forResource: "SignalRun", withExtension: "m4a"))
+        let store = AudioFiles(directory: folder)
+        let file = try await store.importFile(source)
+        let shelf = RecordingShelf.shared
+        let backup = shelf.snapshot
+        let service = PlayerService.shared
+        service.stopSession()
+        let record = CheckpointStore.ensureTrack(for: .file(file))
+        let personal = record.sortedCheckpoints
+        guard personal.isEmpty else { return XCTFail("Unexpected state in the test sandbox") }
+        defer {
+            service.stopSession()
+            for point in record.sortedCheckpoints { CheckpointStore.delete(point) }
+            shelf.restore(backup)
+        }
+        let pack = try CheckpointPack(name: "Test listener", tracks: [
+            .init(key: file.key, durationMs: 80000, points: [
+                .init(time: 8, label: "Warm up"), .init(time: 24, label: "Kick")
+            ])
+        ])
+        try shelf.add(pack)
+        service.play(songs: [.file(file),.demo])
+        try await eventually("approved file marks") { service.isPlaying && service.checkpointTimes == [8,24] }
+        XCTAssertEqual(service.sharedFrom,"Test listener")
+        XCTAssertTrue(record.sortedCheckpoints.isEmpty)
+        service.nextCheckpoint(source: .app)
+        try await eventually("jump on shared marks") { abs(service.direct.currentTime().seconds - 8) < 0.7 }
+        service.hideShared()
+        XCTAssertTrue(service.checkpointTimes.isEmpty)
+        service.showShared()
+        XCTAssertEqual(service.checkpointTimes,[8,24])
+        service.keepShared()
+        XCTAssertNil(service.sharedFrom)
+        XCTAssertEqual(record.sortedCheckpoints.count,2)
+        record.sortedCheckpoints[0].label = "My version"
+        CheckpointStore.save()
+        try shelf.add(pack)
+        service.play(songs: [.demo,.file(file)], startAt: 1)
+        try await eventually("personal version") { service.isPlaying && service.checkpointRecords.first?.label == "My version" }
+        XCTAssertNil(service.sharedFrom)
+        let outgoing = try RecordingShelf.export([record])
+        XCTAssertEqual(outgoing.tracks.first?.points.first?.label,"My version")
+        XCTAssertEqual(outgoing.tracks.first?.key,file.key)
+    }
+
     @MainActor
     func testShortcutSessionGateAndAllThreeActions() async throws {
         let service = PlayerService.shared

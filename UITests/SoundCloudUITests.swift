@@ -11,9 +11,10 @@ final class SoundCloudUITests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 30))
         button.tap()
         let web = app.webViews.firstMatch
-        let load = web.buttons["Open track"].firstMatch
+        let load = web.buttons["Open in player"].firstMatch
         XCTAssertTrue(load.waitForExistence(timeout: 65))
         XCTAssertTrue(web.buttons["Try the NASA launch"].firstMatch.exists)
+        XCTAssertTrue(web.buttons["Try the Apollo playlist"].firstMatch.exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "SoundCloud entry"
         shot.lifetime = .keepAlways

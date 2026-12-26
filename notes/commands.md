@@ -58,3 +58,9 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - A paused SoundCloud seek can be the last event before the next command. Publish confirmed positions immediately and check the widget and MPNowPlayingInfoCenter clocks separately.
 - The live Safari test taps a 0:08 cue on NASA’s launch recording and requires the time label to advance beyond 0:09. The local bridge test reopens a new web view and verifies literal labels, deletion and shortcut routing.
 - On a cold iPhone 16e WebKit run, the demo startup exceeded a 16-second test window. Tap enabled Play before requiring metadata, then verify real progress. Include the stage and media state when a browser wait fails.
+
+- Run `npm test` in web after installing Playwright Chromium and WebKit. The new set fixture simulates late previous-track events and the real widget’s non-reentrant getter behavior.
+- Serve `npm run preview` in web and run `node tests/study-bench.cjs > paths.json` from another shell there to measure first and repeat routes at three phone widths in both engines.
+- The provider may return only IDs for later playlist entries. Re-read the widget’s current item after a change and wait until the identifier and duration are available before enabling edits.
+- Never re-enter getCurrentSoundIndex from its own callback. The SDK drops that read. Defer it with queueMicrotask and give the frame its final width before loading its canvas.
+- The iPhone live suite also changes Apollo recordings and confirms the second playhead. The native pack test uses an imported copy of Signal Run without seeding personal SwiftData marks.

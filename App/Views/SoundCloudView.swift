@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 
 struct SoundCloudView: View {
+    let incomingLink: String?
     @Environment(\.dismiss) private var dismiss
     @State private var failed = false
     @State private var session = UUID()
@@ -18,7 +19,7 @@ struct SoundCloudView: View {
                 }
                 .foregroundStyle(.white)
             } else {
-                SoundCloudBrowser(close: { dismiss() }, failure: { failed = true })
+                SoundCloudBrowser(incomingLink: incomingLink, close: { dismiss() }, failure: { failed = true })
                     .id(session)
             }
         }
@@ -27,6 +28,7 @@ struct SoundCloudView: View {
 }
 
 private struct SoundCloudBrowser: UIViewRepresentable {
+    let incomingLink: String?
     let close: () -> Void
     let failure: () -> Void
 
@@ -35,6 +37,7 @@ private struct SoundCloudBrowser: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let view = SoundCloudBridge.makeView()
         let bridge = context.coordinator
+        bridge.incomingLink = incomingLink
         bridge.onExit = close
         bridge.onFailure = { DispatchQueue.main.async { failure() } }
         bridge.attach(to: view)

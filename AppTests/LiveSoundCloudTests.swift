@@ -9,6 +9,60 @@ import MediaPlayer
 /// without a user account or any access to personal songs or login state.
 final class LiveSoundCloudTests: XCTestCase {
     @MainActor
+    func testSetSwitchUsesTheNextRecordingsCues() async throws {
+        let key = SoundCloudBridge.collectionKey
+        let backup = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { UserDefaults.standard.set(backup, forKey: key) }
+        let bridge = SoundCloudBridge()
+        let view = SoundCloudBridge.makeView()
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = try XCTUnwrap(scene?.windows.first)
+        view.frame = window.bounds
+        window.addSubview(view)
+        bridge.attach(to: view)
+        defer { bridge.detach(); view.removeFromSuperview() }
+        let deadline = Date().addingTimeInterval(65)
+        while Date() < deadline {
+            if (try? await view.evaluateJavaScript("typeof window.checkpointCommand") as? String) == "function" { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let opened = try await run(view, """
+            const get=id=>document.getElementById(id);
+            get('sample-set').click();
+            for(let i=0;i<330;i++){
+              if(!get('drop').disabled && get('marks').textContent.includes('Goodnight'))return 'ready';
+              if(!get('error').hidden)return get('error').textContent;
+              await new Promise(r=>setTimeout(r,100));
+            }
+            return get('track-title').textContent+' '+get('source-info').textContent;
+            """)
+        guard opened == "ready" else { return XCTFail("Apollo set unavailable. \(opened)") }
+        let jumped = try await run(view, """
+            const get=id=>document.getElementById(id);
+            get('next-song').click();
+            for(let i=0;i<180;i++){
+              if(get('song-picker').value==='1' && get('marks').textContent.includes('Liftoff') && !get('drop').disabled)break;
+              await new Promise(r=>setTimeout(r,100));
+            }
+            const widget=SC.Widget(document.querySelector('iframe'));
+            const title=get('track-title').textContent;
+            if(!get('marks').textContent.includes('Liftoff')||get('marks').textContent.includes('Goodnight'))return title;
+            get('marks').querySelectorAll('.cue-play')[1].click();
+            for(let i=0;i<150;i++){
+              const t=await new Promise(r=>widget.getPosition(r));
+              const paused=await new Promise(r=>widget.isPaused(r));
+              if(!paused&&t>=11600&&t<14600)return 'confirmed';
+              await new Promise(r=>setTimeout(r,100));
+            }
+            return title+' '+get('status').textContent;
+            """)
+        XCTAssertEqual(jumped, "confirmed")
+        XCTAssertTrue(UserDefaults.standard.string(forKey: key)?.contains("172374177") == true)
+        print("SOUNDCLOUD: Apollo track two seek \(jumped)")
+    }
+
+    @MainActor
     func testOfficialWidgetSeeksThroughRemoteHandlers() async throws {
         let key = SoundCloudBridge.savedKey
         let original = UserDefaults.standard.string(forKey: key)

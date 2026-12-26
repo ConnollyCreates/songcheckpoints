@@ -1,0 +1,28 @@
+{
+  "format": "checkpoints.v1",
+  "name": "Signal Run · Project example",
+  "tracks": [
+    {
+      "key": "file:42e3303dbb1f6bca2b48e2ce5664dbab104b352e94a8e36c52242db9176e555c",
+      "durationMs": 80000,
+      "points": [
+        {
+          "time": 16,
+          "label": "Drums"
+        },
+        {
+          "time": 32,
+          "label": "Marimba"
+        },
+        {
+          "time": 48,
+          "label": "Full band"
+        },
+        {
+          "time": 64,
+          "label": "Piano"
+        }
+      ]
+    }
+  ]
+}

@@ -46,16 +46,16 @@ function installFixture(){
 }
 const load=async(page,link=canonical)=>{
   await page.locator('#link').fill(link);
-  await page.getByRole('button',{name:'Open track',exact:true}).tap();
+  await page.getByRole('button',{name:'Open in player',exact:true}).tap();
   await expect(page.locator('#drop')).toBeEnabled({timeout:15000});
 };
 test('SoundCloud is opt-in, rejects untrusted links locally and goes back to Library',async({page})=>{
   const thirdParty=[];
   page.on('request',r=>{if(new URL(r.url()).hostname.endsWith('soundcloud.com'))thirdParty.push(r.url())});
   await openCloud(page);
-  for(const url of ['https://other.test/a/b','https://soundcloud.com/user/sets/song','https://soundcloud.com/test/track/s-private']){
+  for(const url of ['https://other.test/a/b','https://soundcloud.com/user/sets/song/s-private','https://soundcloud.com/test/track/s-private']){
     await page.locator('#link').fill(url);
-    await page.getByRole('button',{name:'Open track',exact:true}).tap();
+    await page.getByRole('button',{name:'Open in player',exact:true}).tap();
     await expect(page.locator('#error')).toBeVisible();
   }
   expect(thirdParty).toEqual([]);

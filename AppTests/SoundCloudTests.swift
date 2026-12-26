@@ -103,6 +103,29 @@ final class SoundCloudTests: XCTestCase {
     }
 
     @MainActor
+    func testShareActionHandsTheLinkToTheBundledPlayerAndRejectsNonPublicInput() async throws {
+        let inbox = SoundCloudInbox.shared
+        let old = inbox.request
+        defer { inbox.request = old }
+        var action = OpenSoundCloudPlaylistIntent()
+        action.link = "https://soundcloud.com/test/sets/road"
+        _ = try await action.perform()
+        XCTAssertEqual(inbox.request?.link,action.link)
+        let bridge = SoundCloudBridge()
+        let view = SoundCloudBridge.makeView()
+        bridge.incomingLink = "https://soundcloud.com/test/sets/road/s-private"
+        bridge.attach(to: view)
+        defer { bridge.detach() }
+        try await until("share validation") {
+            let valid = try? await self.evaluate(view, """
+                !document.getElementById("error").hidden && !document.querySelector("iframe") &&
+                !document.getElementById("link").value
+                """)
+            return valid as? Bool == true
+        }
+    }
+
+    @MainActor
     private func evaluate(_ view: WKWebView, _ script: String, line: UInt = #line) async throws -> Any? {
         try await withCheckedThrowingContinuation { continuation in
             view.evaluateJavaScript(script) { value, error in
