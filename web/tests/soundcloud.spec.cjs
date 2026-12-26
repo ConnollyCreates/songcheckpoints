@@ -144,7 +144,7 @@ test('Next before first Play stays paused and records the exact time',async({pag
   await expect(page.locator('#play')).toHaveAttribute('aria-label','Pause');
   await page.locator('#play').tap();
   await expect(page.locator('#play')).toHaveAttribute('aria-label','Play');
-  await expect(page.locator('#status')).toHaveText('Paused · 0:15.0');
+  await expect(page.locator('#status')).toHaveText('Paused · 0:15.0 · Tap Play to continue.');
   await page.evaluate(()=>fixture.fire('FINISH'));
   await expect(page.locator('#status')).toContainText('End of track');
   await page.locator('#play').tap();
@@ -178,4 +178,28 @@ test('a removed or inaccessible track can be forgotten from the device',async({p
   await expect(page.locator('.reopen')).toHaveCount(1);
   await forget.tap();await page.locator('#forget').tap();
   await page.reload();await expect(page.locator('.reopen')).toHaveCount(0);
+});
+test('paused skips and scrubs update the iPhone clock only after confirmation',async({page})=>{
+  await page.addInitScript(()=>{
+    window.posts=[];
+    Object.defineProperty(window,'webkit',{value:{messageHandlers:{
+      checkpointHost:{postMessage:event=>window.posts.push(event)}
+    }}});
+  });
+  await fixture(page);await openCloud(page);await load(page);
+  const trace=await page.evaluate(()=>{
+    const states=()=>posts.filter(m=>m.kind==='state');
+    const timeline=[];
+    const note=()=>timeline.push(states().at(-1).position);
+    fixture.play();fixture.progress(2200);fixture.pause();note();
+    checkpointCommand('next','Remote');note();
+    checkpointCommand('next','Remote');note();
+    checkpointCommand('scrub','Remote',71);note();
+    window.stall=true;
+    checkpointCommand('previous','Remote');note();
+    fixture.progress(71000);note();
+    fixture.progress(0);note();
+    return {timeline,paused:!states().at(-1).playing,jumps:posts.filter(m=>m.kind==='jump').length};
+  });
+  expect(trace).toEqual({timeline:[2.2,17.2,32.2,71,71,71,0],paused:true,jumps:3});
 });

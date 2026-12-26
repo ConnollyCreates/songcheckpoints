@@ -10,6 +10,10 @@ import MediaPlayer
 final class LiveSoundCloudTests: XCTestCase {
     @MainActor
     func testOfficialWidgetSeeksThroughRemoteHandlers() async throws {
+        let key = SoundCloudBridge.savedKey
+        let original = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.removeObject(forKey: key)
+        defer { UserDefaults.standard.set(original, forKey: key) }
         let bridge = SoundCloudBridge()
         let view = SoundCloudBridge.makeView()
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -76,7 +80,7 @@ final class LiveSoundCloudTests: XCTestCase {
             const widget=SC.Widget(document.querySelector('iframe'));
             for(let i=0;i<100;i++){
               const t=await new Promise(r=>widget.getPosition(r));
-              if(t>3150 && t<8000)return 'yes';
+              if(t>3150 && t<5500)return 'yes';
               await new Promise(r=>setTimeout(r,100));
             }
             return 'no';
@@ -84,11 +88,50 @@ final class LiveSoundCloudTests: XCTestCase {
         XCTAssertEqual(resumed, "yes")
         let count = try await run(view, "return document.getElementById('remote').textContent")
         XCTAssertEqual(count, "Remote jumps · 3")
+        // Check a moving seek as well as the exact paused positions. Require
+        // the player to keep running and the fourth request to target 0:08.
+        XCTAssertEqual(next(nil), .success)
+        let moving = try await run(view, """
+            const widget=SC.Widget(document.querySelector('iframe'));
+            for(let i=0;i<100;i++){
+              const t=await new Promise(r=>widget.getPosition(r));
+              if(t>8170 && t<12500 && document.getElementById('status').textContent.includes('Next → 0:08.0') &&
+                 document.getElementById('remote').textContent==='Remote jumps · 4' &&
+                 !(await new Promise(r=>widget.isPaused(r))))return 'yes';
+              await new Promise(r=>setTimeout(r,80));
+            }
+            return document.getElementById('status').textContent;
+            """)
+        XCTAssertEqual(moving, "yes")
+        print("SOUNDCLOUD: seek during playback confirmed = \(moving)")
         let snapshot = try await view.takeSnapshot(configuration: nil)
         let capture = XCTAttachment(image: snapshot)
         capture.name = "SoundCloud live sample"
         capture.lifetime = .keepAlways
         add(capture)
+        XCTAssertEqual(pause(nil), .success)
+        let stopped = try await run(view, """
+            const widget=SC.Widget(document.querySelector('iframe'));
+            for(let i=0;i<60;i++){
+              if(await new Promise(r=>widget.isPaused(r)))return 'yes';
+              await new Promise(r=>setTimeout(r,100));
+            }
+            return 'no';
+            """)
+        XCTAssertEqual(stopped, "yes")
+        bridge.command("scrub", position: 11)
+        try await check(view, milliseconds: 11000)
+        _ = try await DropCheckpointIntent().perform()
+        let marked = try await run(view, """
+            for(let i=0;i<80;i++){
+              if(document.getElementById('count').textContent==='4' &&
+                 document.getElementById('marks').textContent.includes('0:11.0'))return 'yes';
+              await new Promise(r=>setTimeout(r,100));
+            }
+            return 'no';
+            """)
+        XCTAssertEqual(marked, "yes")
+        print("SOUNDCLOUD: Drop Checkpoint intent added cue at 11s = \(marked)")
     }
 
     @MainActor
@@ -105,6 +148,19 @@ final class LiveSoundCloudTests: XCTestCase {
             """)
         print("SOUNDCLOUD: requested \(milliseconds)ms, widget reported \(text)ms")
         XCTAssertEqual(try XCTUnwrap(Double(text)), Double(milliseconds), accuracy: 150)
+        // This sequence runs while paused. Confirm Now Playing gets each
+        // update, including two jumps inside the normal progress interval.
+        let target = Double(milliseconds) / 1000
+        var elapsed: Double?
+        for _ in 0..<60 {
+            let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+            elapsed = info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double
+            if let elapsed, abs(elapsed - target) < 0.15 { break }
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        let actual = try XCTUnwrap(elapsed)
+        print("SOUNDCLOUD: iOS Now Playing read \(actual)s for \(target)s")
+        XCTAssertEqual(actual, target, accuracy: 0.15)
     }
 
     @MainActor

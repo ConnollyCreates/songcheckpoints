@@ -244,7 +244,7 @@ async function openTrack(input,options={}){
       if(!s.track)return;
       ++s.check;clearTimeout(s.playWait);s.playing=false;
       observe(s,e?.currentPosition,true);updatePlay(s);
-      if(!s.cursor.pending)say('Paused · '+format(s.cursor.value),false,true);
+      if(!s.cursor.pending)say('Paused · '+format(s.cursor.value)+' · Tap Play to continue.',false,true);
     });
     bind('PLAY_PROGRESS',e=>{if(s.track)observe(s,e?.currentPosition,false)});
     bind('SEEK',e=>{if(s.track)observe(s,e?.currentPosition,true)});
@@ -307,14 +307,16 @@ function miss(s){
 function observe(s,ms,force){
   if(s!==session||!s.track)return;
   const now=clock();
+  const pending=s.cursor.pending;
   if(Number.isFinite(ms)){
     s.lastEvent=now;
-    const pending=s.cursor.pending;
     s.cursor.observe(ms,now);
     if(pending&&!s.cursor.pending)miss(s);
   }
   if(force||now-s.lastPaint>90)paint(s);
-  if(now-s.lastPublish>2500)publish(s);
+  // A paused seek may be the final progress event. Publish the confirmed
+  // destination right away, even inside the regular playback update interval.
+  if(!s.cursor.pending&&(pending||force||now-s.lastPublish>2500))publish(s);
 }
 function paint(s){
   if(s!==session||!s.track)return;
@@ -411,7 +413,7 @@ function renderCues(s){
   const list=$('marks'),ticks=$('ticks');
   list.replaceChildren();ticks.replaceChildren();
   $('count').textContent=s.points.length;
-  $('hint').textContent=s.points.length?'Tap a row to play. Use its sliders to edit.':'Drop a cue here. Next skips 15 seconds until you save one.';
+  $('hint').textContent=s.points.length?'Tap a cue to jump. Use its sliders to edit.':'Drop a cue here. Next skips 15 seconds until you save one.';
   s.points.forEach((cue,i)=>{
     const tick=document.createElement('i');
     tick.style.left=(100*cue.time/s.track.duration)+'%';ticks.append(tick);

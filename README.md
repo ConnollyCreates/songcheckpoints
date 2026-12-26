@@ -26,7 +26,7 @@ Save moments inside a song and return to them with Next and Previous. This iPhon
 ## Play a SoundCloud link
 
 1. In SoundCloud, choose **Share → Copy Link** on a public track. In the app or Safari player, open **Library → SoundCloud**. Paste the link and tap **Open track**. For a quick check, choose **Try the NASA launch** instead.
-2. Tap **Play**. On an iPhone, you may need to tap **Listen in browser** inside the player. Keep the SoundCloud screen visible. Tap **Drop checkpoint** to mark a moment, then use the sliders next to the row to name or adjust it. Tap the row to listen from that time.
+2. Tap **Play**. On an iPhone, you may need to tap **Listen in browser** inside the player. Keep the SoundCloud screen visible. Tap **Drop checkpoint** to mark a moment, then use the sliders next to the row to name or adjust it. Tap the row to listen from that time. If Safari selects the time and stays paused, tap **Play** to continue.
 3. Use **Next** and **Previous**. Next moves ahead 15 seconds until you add checkpoints. After the last checkpoint, Next returns to the beginning of the same track. Previous goes back one cue if pressed within two seconds of a jump. For the 19-second NASA launch, try **0:03 → 0:08 → 0:03** in quick succession from the start.
 4. For the wheel test, start playback in the native app and watch **Remote jumps**. It counts commands that reached the screen. Confirm the actual audio moved too. A car, iOS or the embedded player may take over the controls, especially when locked. The on-screen controls still work while this page is active. Close the SoundCloud screen to return to your library.
 

@@ -55,3 +55,5 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - Use `SC_LIVE_TEST=1 bash scripts/test-iphone.sh` on macOS or include `[live-soundcloud]` in a task-branch push message to test the real widget with NASA’s nonmusical STS-131 launch recording.
 - Run `npx playwright test -c tests/playwright.config.cjs soundcloud.spec.cjs` from web for deterministic tests of the official interface without external audio.
 - SoundCloud can emit PLAY, PLAY_PROGRESS and SEEK on the first seek while isPaused() is still true. Check isPaused before updating transport state or registering native remote controls.
+- A paused SoundCloud seek can be the last event before the next command. Publish confirmed positions immediately and check the widget and MPNowPlayingInfoCenter clocks separately.
+- The live Safari test taps a 0:08 cue on NASA’s launch recording and requires the time label to advance beyond 0:09. The local bridge test reopens a new web view and verifies literal labels, deletion and shortcut routing.
