@@ -15,7 +15,7 @@ final class BackgroundTests: XCTestCase {
         let toggle = app.buttons["playPause"].firstMatch
         let playing = NSPredicate(format: "value == 'Playing'")
         let active = XCTNSPredicateExpectation(predicate: playing, object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [active], timeout: 24), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [active], timeout: 50), .completed)
 
         func position() throws -> Double {
             let label = try XCTUnwrap(app.buttons["jumpForward"].firstMatch.value as? String)

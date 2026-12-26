@@ -37,12 +37,13 @@ final class PlaybackTests: XCTestCase {
     }
 
     @MainActor
-    private func eventually(_ label: String, timeout: Double = 12, _ condition: () -> Bool,
+    private func eventually(_ label: String, timeout: Double = 15, _ condition: () -> Bool,
                             file: StaticString = #filePath, line: UInt = #line) async throws {
         let start = Date()
         while !condition() {
             guard Date().timeIntervalSince(start) < timeout else {
-                XCTFail("Timed out waiting for \(label). \(PlayerService.shared.lastAction)",
+                let service = PlayerService.shared
+                XCTFail("Timed out waiting for \(label). \(service.problem ?? service.lastAction)",
                         file: file, line: line)
                 return
             }
@@ -56,7 +57,7 @@ final class PlaybackTests: XCTestCase {
         service.ensureStarted()
         service.playDemo()
         defer { service.stopSession() }
-        try await eventually("actual audio") {
+        try await eventually("actual audio", timeout: 50) {
             service.position > 0.12 && service.isPlaying && service.duration > 79
         }
         XCTAssertEqual(service.checkpointTimes, [16, 32, 48, 64])

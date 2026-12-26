@@ -6,6 +6,13 @@ public struct PlaybackStart: Sendable {
 
     public init() {}
 
+    /// On a cold device the first poll can itself arrive after the deadline.
+    /// An item that already became ready must never be thrown away. Where
+    /// Apple can play a library asset another way, try that path sooner.
+    public static func timedOut(after seconds: Double, ready: Bool, hasMusicFallback: Bool) -> Bool {
+        !ready && seconds > (hasMusicFallback ? 12 : 45)
+    }
+
     public mutating func begin() -> Int {
         sequence &+= 1
         pending = sequence

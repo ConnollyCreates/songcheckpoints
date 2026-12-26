@@ -52,7 +52,19 @@ final class SafariTests: XCTestCase {
         }
 
         XCTAssertTrue(web.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Play Drums'"))
-            .firstMatch.waitForExistence(timeout: 14))
+            .firstMatch.waitForExistence(timeout: 40))
+        // A fresh Safari profile presents a one-time "View Bookmarks,
+        // Share Menu, and Open Tabs" tip that consumes the first outside tap.
+        // Dismiss it on the inert title without touching a playback control.
+        let title = web.staticTexts["Signal Run"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 12))
+        let tip = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'View Bookmarks'")).firstMatch
+        _ = tip.waitForExistence(timeout: 4)
+        title.tap()
+        if tip.exists {
+            let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: tip)
+            XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 10), .completed)
+        }
         evidence("Safari player")
         try tap("Next checkpoint")
         verifyJump("Drums")
@@ -75,8 +87,8 @@ final class SafariTests: XCTestCase {
         pause.tap()
         XCTAssertTrue(web.buttons["Play"].firstMatch.waitForExistence(timeout: 10))
         try tap("Library")
-        XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Import from Files'"))
-            .firstMatch.waitForExistence(timeout: 8) || web.buttons["Import from Files"].firstMatch.exists)
+        XCTAssertTrue(web.buttons["Close library"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(web.buttons["Choose Signal Run"].firstMatch.waitForExistence(timeout: 10))
         evidence("Safari Files")
     }
 }

@@ -166,11 +166,11 @@ final class PlayerService: ObservableObject {
         if !forceMusic, let url = song.directURL {
             isDirect = true
             guard !play || activateSession() else { return }
-            directStart = now
             let item = AVPlayerItem(url: url)
             direct.replaceCurrentItem(with: item)
             if time > 0 { seek(to: time) }
             if play { direct.play() }
+            directStart = now
             updateNowPlaying()
         } else if let item = song.media {
             guard LibraryAccess.status == .authorized else {
@@ -381,7 +381,11 @@ final class PlayerService: ObservableObject {
 
     private func tickDirect() {
         guard let item = direct.currentItem else { return }
-        if item.status == .failed || (isLoading && now - directStart > 12) {
+        let elapsed = now - directStart
+        let timedOut = isLoading && PlaybackStart.timedOut(
+            after: elapsed, ready: item.status == .readyToPlay, hasMusicFallback: currentSong?.media != nil
+        )
+        if item.status == .failed || timedOut {
             diag.log("AUDIO", "Direct player failed: \(item.error?.localizedDescription ?? "timeout")")
             if currentSong?.media != nil {
                 load(at: position, play: wantsPlay, forceMusic: true)
@@ -390,7 +394,12 @@ final class PlayerService: ObservableObject {
             }
             return
         }
-        guard item.status == .readyToPlay else { return }
+        guard item.status == .readyToPlay else {
+            if elapsed > 5 && lastAction == "Loading…" {
+                lastAction = "Waiting for audio. Check the selected output."
+            }
+            return
+        }
         let seconds = item.duration.seconds
         if seconds.isFinite, seconds > 0, seconds != duration {
             duration = seconds

@@ -27,7 +27,8 @@ final class WheelTests: XCTestCase {
         let control = app.buttons[identifier].firstMatch
         let condition = NSPredicate(format: "value == %@", value)
         let wait = XCTNSPredicateExpectation(predicate: condition, object: control)
-        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 20), .completed,
+        let timeout: TimeInterval = identifier == "playPause" && value == "Playing" ? 50 : 20
+        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: timeout), .completed,
                        "Expected \(identifier) = \(value), got \(String(describing: control.value))",
                        file: file, line: line)
     }

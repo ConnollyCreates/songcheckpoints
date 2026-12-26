@@ -37,7 +37,7 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 
 ## iPhone and browser checks
 
-- On Ubuntu 26.04 under WSL the existing Swift 6.4.3 toolchain, local compatibility libraries above and `swift test --package-path Packages/CheckpointCore --build-system native --scratch-path <scratch>` passed all 50 tests.
+- On Ubuntu 26.04 under WSL the existing Swift 6.4.3 toolchain, local compatibility libraries above and `swift test --package-path Packages/CheckpointCore --build-system native --scratch-path <scratch>` passed all 52 tests.
 - For an unmodified Swift installation, `swift test --package-path Packages/CheckpointCore` is sufficient.
 - Run `xcodegen generate` then `bash scripts/test-iphone.sh` on a Mac with an iOS runtime, Node and Xcode. Supply `IPHONE_UDID` to use a specific simulator.
 - The script serves the site on Mac loopback port 48227 for Safari and WKWebView. Xcode saves logs and screenshots in the iPhone-simulator artifact.

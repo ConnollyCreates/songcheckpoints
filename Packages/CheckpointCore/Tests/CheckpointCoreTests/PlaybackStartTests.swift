@@ -2,6 +2,17 @@ import XCTest
 @testable import CheckpointCore
 
 final class PlaybackStartTests: XCTestCase {
+    func testReadyItemWinsEvenIfRunLoopWasDelayed() {
+        XCTAssertFalse(PlaybackStart.timedOut(after: 70, ready: true, hasMusicFallback: false))
+        XCTAssertFalse(PlaybackStart.timedOut(after: 15, ready: true, hasMusicFallback: true))
+    }
+
+    func testOfflineStartupAllowsForColdMediaServices() {
+        XCTAssertFalse(PlaybackStart.timedOut(after: 20, ready: false, hasMusicFallback: false))
+        XCTAssertTrue(PlaybackStart.timedOut(after: 46, ready: false, hasMusicFallback: false))
+        XCTAssertTrue(PlaybackStart.timedOut(after: 13, ready: false, hasMusicFallback: true))
+    }
+
     func testOnlyTheCurrentRequestMayRetryOnce() {
         var gate = PlaybackStart()
         let stale = gate.begin()
