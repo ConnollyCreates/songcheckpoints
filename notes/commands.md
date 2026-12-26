@@ -50,3 +50,5 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - AppTests/SignalSample.mp3 is the 10-second test-only MP3 excerpt of the bundled original recording starting at 0:16. PlaybackTests creates its WAV variant in a temporary directory.
 - The iOS tests use an explicit WKWebView completion handler. The same call with two `in:` labels and no completion selected a synchronous Swift Void overload in Xcode 26.6.
 - On hosted simulators with neither a Now Playing panel nor a media control in the controls gallery, report the missing system test as skipped. Never record a simulated callback as a wheel press.
+- An overloaded iOS 26.5 runner took 30 seconds for one accessibility lookup. On an XCTest predicate timeout, compare the actual resolved button value and record the delay.
+- An iPhone 16e simulator delivered Pause at 0:25.7. Rewind before checking cue order and verify edit labels so a late test tap never renames or deletes a preset.

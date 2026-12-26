@@ -1,5 +1,24 @@
 import XCTest
 
+extension XCUIElement {
+    /// The simulator can spend a full timeout fetching a single accessibility
+    /// snapshot. Check the resolved value before declaring a missing state.
+    @MainActor
+    func expectControlValue(_ expected: String, timeout: TimeInterval,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        let condition = NSPredicate(format: "value == %@", expected)
+        let expectation = XCTNSPredicateExpectation(predicate: condition, object: self)
+        let result = XCTWaiter.wait(for: [expectation], timeout: timeout)
+        if result == .timedOut {
+            let resolved = value as? String
+            print("Delayed accessibility snapshot after \(timeout)s. Expected \(expected), got \(resolved ?? "none").")
+            XCTAssertEqual(resolved, expected, file: file, line: line)
+        } else {
+            XCTAssertEqual(result, .completed, file: file, line: line)
+        }
+    }
+}
+
 final class WheelTests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -22,15 +41,26 @@ final class WheelTests: XCTestCase {
         button.tap()
     }
 
+    @MainActor
     private func expect(_ identifier: String, value: String,
                         file: StaticString = #filePath, line: UInt = #line) {
         let control = app.buttons[identifier].firstMatch
-        let condition = NSPredicate(format: "value == %@", value)
-        let wait = XCTNSPredicateExpectation(predicate: condition, object: control)
         let timeout: TimeInterval = identifier == "playPause" && value == "Playing" ? 50 : 20
-        XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: timeout), .completed,
-                       "Expected \(identifier) = \(value), got \(String(describing: control.value))",
-                       file: file, line: line)
+        control.expectControlValue(value, timeout: timeout, file: file, line: line)
+    }
+
+    @MainActor
+    private func pauseAndRewindDemo() {
+        tap("playPause")
+        expect("playPause", value: "Paused")
+        // A busy runner can deliver Pause after one or more cues. Navigate
+        // back through the four real checkpoints and verify the origin.
+        let position = app.buttons["jumpForward"].firstMatch
+        for _ in 0..<5 {
+            tap("jumpBack")
+            if position.value as? String == "0:00" { break }
+        }
+        expect("jumpForward", value: "0:00")
     }
 
     @MainActor
@@ -39,8 +69,7 @@ final class WheelTests: XCTestCase {
         tap("wheelTest")
         expect("playPause", value: "Playing")
         capture("Playing")
-        tap("playPause")
-        expect("playPause", value: "Paused")
+        pauseAndRewindDemo()
         tap("jumpForward")
         expect("jumpForward", value: "0:16")
         tap("jumpForward")
@@ -56,8 +85,7 @@ final class WheelTests: XCTestCase {
     func testLargeControlsKeepTheSameSession() throws {
         tap("wheelTest")
         expect("playPause", value: "Playing")
-        tap("playPause")
-        expect("playPause", value: "Paused")
+        pauseAndRewindDemo()
         tap("Large controls")
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 16))
         tap("jumpForward")
@@ -151,10 +179,15 @@ final class WheelTests: XCTestCase {
     func testDropEditRelaunchAndDelete() throws {
         tap("wheelTest")
         expect("playPause", value: "Playing")
-        tap("playPause")
-        expect("playPause", value: "Paused")
+        pauseAndRewindDemo()
+        func firstEditButton(_ label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'editPoint0' AND label == %@", label)).firstMatch
+        }
+        XCTAssertTrue(firstEditButton("Edit Drums").waitForExistence(timeout: 10))
         tap("drop")
-        tap("editPoint0")
+        let added = firstEditButton("Edit checkpoint 1")
+        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        added.tap()
         let label = app.textFields["checkpointLabel"]
         XCTAssertTrue(label.waitForExistence(timeout: 5))
         label.tap()
@@ -163,12 +196,11 @@ final class WheelTests: XCTestCase {
         app.terminate()
         app.launch()
         tap("wheelTest")
-        let saved = app.buttons["editPoint0"].firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 5))
-        XCTAssertTrue(saved.label.contains("My saved cue"))
+        let saved = firstEditButton("Edit My saved cue")
+        XCTAssertTrue(saved.waitForExistence(timeout: 15))
         saved.tap()
         tap("Delete Checkpoint")
-        XCTAssertTrue(app.buttons["jumpForward"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["editPoint0"].firstMatch.label.contains("My saved cue"))
+        XCTAssertTrue(firstEditButton("Edit Drums").waitForExistence(timeout: 15))
+        XCTAssertFalse(saved.exists)
     }
 }
