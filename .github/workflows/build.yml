@@ -17,6 +17,30 @@ jobs:
       - name: Run CheckpointCore tests
         run: swift test --package-path Packages/CheckpointCore
 
+  simulator:
+    name: Play and edit on iPhone Simulator
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Test on an installed iPhone runtime
+        run: bash scripts/test-iphone.sh
+      - name: Save simulator test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-simulator
+          path: |
+            simulator.log
+            evidence/
+          if-no-files-found: warn
+
   ios-build:
     name: Build unsigned iPhone app
     runs-on: macos-latest

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Use the SDK selected by Xcode. The hosted runners rotate device models.
+set -euo pipefail
+xcodebuild -version
+xcrun simctl list devices available
+udid=${IPHONE_UDID:-$(xcrun simctl list -j devices available | python3 -c '
+import json,sys
+runtimes=json.load(sys.stdin)["devices"]
+keys=sorted((key for key in runtimes if ".iOS-" in key),
+            key=lambda key: [int(n) for n in key.split(".iOS-")[1].split("-")], reverse=True)
+phones=[device for key in keys for device in runtimes[key] if device["name"].startswith("iPhone")]
+if not phones:
+    sys.exit("No available iPhone simulator")
+print(phones[0]["udid"])
+')}
+echo "Testing iPhone $udid"
+mkdir -p evidence
+result="$PWD/build/iPhone-$RANDOM.xcresult"
+mkdir -p build
+xcodebuild test -project SongCheckpoints.xcodeproj -scheme SongCheckpoints \
+  -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
+  -derivedDataPath build/sim -resultBundlePath "$result" \
+  > simulator.log 2>&1 && status=0 || status=$?
+grep -E "error:|warning:|Test (Case|Suite)|Executed .*tests?|TEST (SUCCEEDED|FAILED)" simulator.log | tail -100 || true
+if [ -d "$result" ]; then
+  xcrun xcresulttool get test-results summary --path "$result" > evidence/summary.json || true
+  xcrun xcresulttool export attachments --path "$result" --output-path evidence/screens || true
+fi
+if [ "$status" -ne 0 ]; then tail -50 simulator.log; fi
+exit "$status"
