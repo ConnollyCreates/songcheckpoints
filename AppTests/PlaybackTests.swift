@@ -106,6 +106,40 @@ final class PlaybackTests: XCTestCase {
     }
 
     @MainActor
+    func testRemoteBurstsRevisitingTheSameTime() async throws {
+        let service = PlayerService.shared
+        service.playDemo()
+        defer { service.stopSession() }
+        try await eventually("start before rapid remote commands", timeout: 50) { service.isPlaying }
+        service.togglePlayPause()
+        service.scrub(to: 0)
+        let center = MPRemoteCommandCenter.shared()
+        let next = try XCTUnwrap(service.remote.handler(for: center.nextTrackCommand))
+        let back = try XCTUnwrap(service.remote.handler(for: center.previousTrackCommand))
+        // Revisit an intermediate time before a seek can finish. Verify the
+        // actual AVPlayer position on every burst, including while paused.
+        for group in 0..<30 {
+            let forward = group.isMultiple(of: 2)
+            let buttons = forward ? [next, next, back, next] : [back, next, back, back]
+            for button in buttons { XCTAssertEqual(button(nil), .success) }
+            let target = forward ? 32.0 : 0.0
+            try await eventually("remote burst \(group + 1)") {
+                service.remoteCount == 4 * (group + 1) &&
+                abs(service.direct.currentTime().seconds - target) < 0.04
+            }
+            guard service.remoteCount == 4 * (group + 1),
+                  abs(service.direct.currentTime().seconds - target) < 0.04 else { return }
+            XCTAssertEqual(service.direct.rate, 0)
+        }
+        XCTAssertEqual(service.remoteCount, 120)
+        let play = try XCTUnwrap(service.remote.handler(for: center.playCommand))
+        XCTAssertEqual(play(nil), .success)
+        try await eventually("audio advances after 120 presses") {
+            service.isPlaying && (0.12..<5).contains(service.direct.currentTime().seconds)
+        }
+    }
+
+    @MainActor
     func testImportDedupeSaveReloadAndNaturalEnd() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

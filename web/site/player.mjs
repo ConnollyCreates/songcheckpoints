@@ -170,10 +170,17 @@ function start() {
 // confirms it. This also handles two hardware events inside a pending seek.
 function applyPendingSeek() {
   if(!pendingSeek || audio.readyState===0)return;
+  // A rapid A → B → A sequence of currentTime writes can leave the decoder
+  // stuck seeking. Each press still moves the logical playhead immediately.
+  // Once the in-flight seek settles, send only the latest requested time.
+  pendingSeek.queued=audio.seeking;
+  if(pendingSeek.queued)return;
   try {audio.currentTime=pendingSeek.time;} catch {}
 }
 function reconcileSeek() {
-  if(!pendingSeek || audio.paused || audio.seeking || !audio.readyState)return;
+  if(!pendingSeek || audio.seeking || !audio.readyState)return;
+  if(pendingSeek.queued){applyPendingSeek();return;}
+  if(audio.paused)return;
   if(Math.abs(audio.currentTime-pendingSeek.time)<0.7){
     pendingSeek=null;
     return;

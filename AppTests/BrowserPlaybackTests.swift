@@ -29,6 +29,18 @@ final class BrowserPlaybackTests: XCTestCase {
             };
             const get = id => document.getElementById(id);
             const audio = document.querySelector('audio');
+            await wait(()=>!get('play').disabled && audio.readyState>0);
+            get('play').click();
+            await wait(()=>!audio.paused && audio.currentTime>0.05);
+            const burst = () => ['next','next','previous','next'].forEach(id=>get(id).click());
+            burst();
+            await wait(()=>!audio.seeking && audio.currentTime>32.05 && audio.currentTime<36);
+            get('play').click();
+            burst();
+            await wait(()=>audio.paused && !audio.seeking && Math.abs(audio.currentTime-64)<0.05);
+            get('play').click();
+            await wait(()=>!audio.paused && audio.currentTime>64.1);
+            get('play').click();
             const file = await (await fetch('SignalRun.m4a')).blob();
             const transfer = new DataTransfer();
             transfer.items.add(new File([file], 'iOS recording.m4a',{type:'audio/mp4'}));

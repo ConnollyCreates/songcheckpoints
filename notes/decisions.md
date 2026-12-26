@@ -20,3 +20,4 @@
 - A static browser fallback can play the same fixture and locally imported recordings. Browser storage is separate from SwiftData and cannot read the Apple Music library.
 - Fetch the whole small fixture as an audio/mp4 Blob for hosts without byte-range support. Use HTTP playback as the fallback when the browser cannot decode Blob media.
 - Rebuild imported audio from IndexedDB bytes after reload. Some WebKit data stores cannot persist File objects directly.
+- Count every browser jump immediately and submit the latest target once the current seek settles. Overlapping writes that revisit an unfinished target stalled even a bare audio element in Chromium.

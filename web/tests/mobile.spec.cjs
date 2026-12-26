@@ -92,6 +92,33 @@ test('media session callbacks act on the audio element',async({page})=>{
   await page.evaluate(()=>window.command('stop'));
   await expect.poll(()=>elapsed(page)).toBeCloseTo(0,1);
 });
+test('serializes bursts that revisit an unfinished seek while playing or paused',async({page})=>{
+  await ready(page);
+  const audio=page.locator('audio');
+  await page.locator('#play').tap();await playing(page);
+  await audio.evaluate(a=>{
+    const time=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+    a.overlaps=[];
+    Object.defineProperty(a,'currentTime',{
+      get(){return time.get.call(this)},
+      set(t){if(this.seeking)this.overlaps.push(t);time.set.call(this,t)}
+    });
+  });
+  for(const paused of [false,true]){
+    if(paused)await page.locator('#play').tap();
+    // Several commands can arrive without waiting for a decoder callback.
+    // The third target revisits the first, the fourth must still win.
+    await page.evaluate(()=>{
+      for(const id of ['next','next','previous','next'])document.getElementById(id).click();
+    });
+    expect(await audio.evaluate(a=>a.overlaps)).toEqual([]);
+    const target=paused?64:32;
+    await expect.poll(()=>audio.evaluate((a,t)=>!a.seeking && a.currentTime>=t-.04 && a.currentTime<t+3,target)).toBe(true);
+    expect(await audio.evaluate(a=>a.paused)).toBe(paused);
+  }
+  await page.locator('#play').tap();
+  await expect.poll(()=>elapsed(page)).toBeGreaterThan(64.1);
+});
 test('drop, name, nudge, preview, persist, delete and restore',async({page})=>{
   await ready(page);
   await page.locator('#drop').tap();
