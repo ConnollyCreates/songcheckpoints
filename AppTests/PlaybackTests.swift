@@ -98,6 +98,46 @@ final class PlaybackTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
     }
 
+    @MainActor
+    func testPausedScrubDoesNotInventElapsedPlayback() async throws {
+        let service = PlayerService.shared
+        service.playDemo()
+        defer { service.stopSession() }
+        try await eventually("play") { service.isPlaying }
+        service.togglePlayPause()
+        service.scrub(to: 15.50)
+        try await Task.sleep(for: .milliseconds(650))
+        XCTAssertEqual(service.direct.currentTime().seconds, 15.5, accuracy: 0.03)
+        service.nextCheckpoint(source: .app)
+        try await eventually("first cue after paused scrub", timeout: 2) {
+            abs(service.direct.currentTime().seconds - 16) < 0.04
+        }
+    }
+
+    @MainActor
+    func testLoopAndAudioInterruption() async throws {
+        let service = PlayerService.shared
+        service.playDemo()
+        defer { service.stopSession() }
+        try await eventually("play") { service.isPlaying }
+        service.scrub(to: 79.1)
+        try await eventually("cue near end") { service.direct.currentTime().seconds > 79 }
+        try await eventually("test track repeats without tapping") {
+            service.position < 4 && service.position > 0.2 && service.direct.rate > 0
+        }
+        let center = NotificationCenter.default
+        center.post(name: AVAudioSession.interruptionNotification, object: nil,
+                    userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+        try await eventually("interrupted") { !service.isPlaying }
+        center.post(name: AVAudioSession.interruptionNotification, object: nil,
+                    userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue,
+                               AVAudioSessionInterruptionOptionKey: AVAudioSession.InterruptionOptions.shouldResume.rawValue])
+        try await eventually("resumed") { service.isPlaying && service.direct.rate > 0 }
+        center.post(name: AVAudioSession.routeChangeNotification, object: nil,
+                    userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
+        try await eventually("pause after disconnection") { !service.isPlaying && service.direct.rate == 0 }
+    }
+
     func testRejectsBadAudioAndLeavesNoBrokenRows() async throws {
         let fm = FileManager.default
         let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

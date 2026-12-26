@@ -53,6 +53,9 @@ enum Persistence {
     static let schema = Schema([TrackRecord.self, CheckpointRecord.self])
     static let container: ModelContainer = {
         do {
+            // A fresh app sandbox can be missing Application Support entirely.
+            try FileManager.default.createDirectory(at: .applicationSupportDirectory,
+                                                    withIntermediateDirectories: true)
             return try ModelContainer(for: schema)
         } catch {
             // Leave a damaged or temporarily inaccessible database untouched.

@@ -221,7 +221,7 @@ struct ScrubTimeline: View {
             HStack {
                 Text(TimeFormat.string(value))
                 Spacer()
-                Text(TimeFormat.string(player.duration, tenths: false))
+                Text(TimeFormat.string(player.duration.rounded(), tenths: false))
             }
             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }

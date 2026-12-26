@@ -52,6 +52,34 @@ final class WheelTests: XCTestCase {
     }
 
     @MainActor
+    func testControlCenterNext() throws {
+        tap("wheelTest")
+        expect("playPause", value: "Playing")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.005))
+        edge.press(forDuration: 0.08, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.65)))
+        let systemNext = springboard.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] 'Next' OR identifier CONTAINS[c] 'NextTrack'")
+        ).firstMatch
+        let exists = systemNext.waitForExistence(timeout: 6)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Control Center"
+        shot.lifetime = .keepAlways
+        add(shot)
+        if !exists {
+            print(springboard.debugDescription)
+            XCTFail("No Next button in Control Center")
+            return
+        }
+        systemNext.tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'remote' AND label CONTAINS[c] 'Next'"))
+        XCTAssertTrue(result.firstMatch.waitForExistence(timeout: 8))
+        capture("After Control Center")
+    }
+
+    @MainActor
     func testDropEditRelaunchAndDelete() throws {
         tap("wheelTest")
         expect("playPause", value: "Playing")
