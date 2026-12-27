@@ -57,6 +57,68 @@ export function readInvite(code){
  if(code.length>28000||!/^[\w-]+$/.test(code))throw Error('Invalid invitation.')
  return clean(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0)))))
 }
+// Suggestions only. The chosen sheet is bound to the exact file hash after review.
+export function swipeDirection(dx,dy,elapsed){
+ return elapsed>700||elapsed<0||Math.abs(dx)<60||Math.abs(dy)>Math.abs(dx)*.45?0:dx<0?1:-1
+}
+export function letterIndex(list,sort,pinned=[]){
+ if(!['name','artist'].includes(sort))return []
+ const pin=new Set(pinned),index=new Map()
+ list.forEach((t,i)=>{
+ if(pin.has(t.id))return
+ const letter=fold(sort==='artist'?t.artist:t.title).trim().slice(0,1).toUpperCase()
+ const key=/^[A-Z]$/.test(letter)?letter:'#'
+ if(!index.has(key))index.set(key,i)
+ })
+ return Array.from(index.entries())
+}
+export function suggestFiles(files,guides,known={}){
+ const normal=v=>fold(v).replace(/[\s_.–—-]+/gu,' ').trim()
+ const index=new Map()
+ for(const g of guides){
+ const title=normal(g.title),artist=normal(g.artist)
+ for(const name of new Set([title,artist+' '+title,title+' '+artist])){
+ if(!index.has(name))index.set(name,[])
+ index.get(name).push(g)
+ }
+ }
+ const result=[]
+ for(const file of files){
+ const key=normal(file.title)
+ const suggestions=index.get(key)||index.get(key.replace(/^\d{1,3} /,''))||[]
+ const possible=suggestions.filter(g=>Math.abs(g.duration-file.duration)<2)
+ if(possible.length!==1)continue
+ const guide=possible[0],pts=known[file.id]||[]
+ if(guide.points.some(g=>g.time<file.duration-.1&&!pts.some(p=>Math.abs(p.time-g.time)<.25)))result.push({file,guide})
+ }
+ return result
+}
+const seekResponses={both:'Reached 0:45 twice',one:'Only one direction',ignore:'Ignored the jump',track:'Changed track',blocked:'No full track available'}
+export const trialFields={
+ install:['iPhone shortcuts',{ok:'Both installed',single:'Only Jump45',error:'Could not install'}],
+ music:['Apple Music',seekResponses],
+ spotify:['Spotify',seekResponses],
+ cloud:['SoundCloud',seekResponses],
+ custom:['Saved-time jump',{ok:'Reached the chosen time',manual:'Used manual seek',no:'Did not work'}],
+ steering:['Parked media buttons',{mark:'Jumped to a mark',track:'Changed track',no:'No action'}],
+ ease:['Saving a checkpoint',{easy:'Easy first try',help:'Needed help',no:'Could not save'}],
+ return:['Would you reopen it?',{yes:'Yes',maybe:'Maybe',no:'No'}],
+ value:['Would you buy the offer?',{yes:'Yes',maybe:'Maybe',no:'No',none:'Saw no offer'}]
+}
+export function trialOptions(hash){
+ const matched=/^#try=([012])-(year|once)$/.exec(hash)
+ return matched?{limit:Number(matched[1]),price:matched[2]}:null
+}
+export function trialReport(state){
+ const choice=trialOptions('#try='+state.limit+'-'+state.price)
+ const lines=['Song Checkpoints · iPhone test']
+ if(choice)lines.push(choice.limit===0?'Free unlimited test':choice.limit+' free per recording · '+(choice.price==='year'?'$9.99 / year':'$6.99 once'))
+ for(const [key,[label,answers]] of Object.entries(trialFields)){
+ const value=state.answers?.[key]
+ if(Object.hasOwn(answers,value))lines.push(label+' — '+answers[value])
+ }
+ return lines.join('\n')
+}
 function boundedPoints(points,duration,shared,max=5000){
  if(!Array.isArray(points)||points.length>max)throw Error('Too many checkpoints.')
  let last=-1

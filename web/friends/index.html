@@ -5,12 +5,12 @@
 <meta name="description" content="Save and jump between moments on a recording. Try three originals, your own files or a song guide.">
 <title>Song Checkpoints</title><link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="app.css">
 </head><body>
-<header class="row"><button class="brand" id="home"><svg width="28" height="29" viewBox="0 0 28 29" aria-hidden="true"><path d="M2 13v4m6-10v16m6-20v22m6-16v10m6-6v3" stroke="#cdfa78" stroke-width="3.5" stroke-linecap="round"/></svg>Checkpoints</button>
-<div class="row"><button id="install" class="lite">iPhone setup</button><button id="settingsTab" aria-label="Settings" class="icon" data-icon="settings"></button></div></header>
+<header class="row"><button class="brand" id="home" disabled><svg width="28" height="29" viewBox="0 0 28 29" aria-hidden="true"><path d="M2 13v4m6-10v16m6-20v22m6-16v10m6-6v3" stroke="#cdfa78" stroke-width="3.5" stroke-linecap="round"/></svg>Checkpoints</button>
+<div class="row"><button id="install" disabled class="lite">iPhone setup</button><button id="settingsTab" disabled aria-label="Settings" class="icon" data-icon="settings"></button></div></header>
 <main>
-<section id="player" class="page">
+<section id="player" class="page" inert>
 <div class="deck">
-<div class="record"><img id="cover" src="night.svg" alt=""><div class="song"><div id="source" class="kicker">ORIGINAL</div><h1 id="title">Night Drive</h1><p id="artist">Checkpoints</p><div class="row tools"><button id="pin" aria-label="Pin track" data-icon="pin"></button><button id="share" aria-label="Share checkpoints" data-icon="share"></button><button id="details" aria-label="Track options" data-icon="more"></button></div></div></div>
+<div class="record"><img id="cover" src="night.svg" alt="" draggable="false" title="Swipe across the cover to change tracks"><div class="song"><div id="source" class="kicker">ORIGINAL</div><h1 id="title">Night Drive</h1><p id="artist">Checkpoints</p><div class="row tools"><button id="pin" aria-label="Pin track" data-icon="pin"></button><button id="share" aria-label="Share checkpoints" data-icon="share"></button><button id="details" aria-label="Track options" data-icon="more"></button></div></div></div>
 <div class="timeline"><div class="scrub"><canvas id="wave" aria-hidden="true"></canvas><input type="range" name="seek" id="seek" min="0" max="84" value="0" step=".01" aria-label="Track position"></div>
 <div class="times row"><span id="now">0:00</span><span id="section">Intro</span><span id="duration">1:24</span></div></div>
 <div class="transport row">
@@ -35,6 +35,8 @@
 <label class="search"><span data-icon="search"></span><input type="search" id="search" placeholder="Search tracks and artists" autocomplete="off"></label>
 <div class="chips" id="filters"><button data-filter="all">All</button><button data-filter="pinned">Pinned</button><button data-filter="marked">Marked</button><button data-filter="files">Files</button><button data-filter="sheets">Guides</button></div>
 <div class="row sectionTitle"><span id="totals" class="muted"></span><button class="lite" id="order">Recently played</button></div>
+<button id="reviewFiles" class="lite" hidden>Review suggested sections for my files</button>
+<div id="jumpList" class="chips" role="group" aria-label="Jump to letter" hidden></div>
 <div id="trackList"></div><button id="moreTracks" class="minor" hidden>Show more tracks</button>
 <p id="libraryInfo" class="note">Import MP3, M4A or WAV files you have rights to use. Your files stay on this device.</p>
 <button class="minor" id="goGuides">Find a song guide</button>
@@ -57,8 +59,8 @@
 </section>
 <noscript>Enable JavaScript to use Checkpoints.</noscript>
 </main>
-<div id="dock"><div class="mini" id="mini" hidden><button id="resume"><img alt="" id="artMini"><span id="miniTitle"></span></button><button aria-label="Play or pause" id="miniPlay" data-icon="play"></button><button aria-label="Drop checkpoint" id="miniDrop" data-icon="mark"></button></div>
-<nav><button id="playerTab"><span data-icon="disc"></span>Player</button><button id="libraryTab"><span data-icon="library"></span>Library</button><button id="browseTab"><span data-icon="search"></span>Guides</button></nav></div>
+<div id="dock"><div class="mini" id="mini" inert hidden><button id="resume"><img alt="" id="artMini"><span id="miniTitle"></span></button><button aria-label="Play or pause" id="miniPlay" data-icon="play"></button><button aria-label="Drop checkpoint" id="miniDrop" data-icon="mark"></button></div>
+<nav inert><button id="playerTab"><span data-icon="disc"></span>Player</button><button id="libraryTab"><span data-icon="library"></span>Library</button><button id="browseTab"><span data-icon="search"></span>Guides</button></nav></div>
 <audio preload="metadata" playsinline></audio>
 <dialog id="sheet"><div class="row sectionTitle"><h2 id="dialogTitle"></h2><button id="doneDialog" data-icon="x" aria-label="Close"></button></div><div id="body"></div></dialog>
 <div id="toast" role="status" hidden></div>

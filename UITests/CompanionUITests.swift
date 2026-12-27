@@ -21,8 +21,16 @@ final class CompanionUITests: XCTestCase {
         let reminder = app.switches["weeklyReminder"].firstMatch
         XCTAssertTrue(reminder.waitForExistence(timeout: 10))
         XCTAssertEqual(reminder.value as? String, "0")
-        app.tabBars.buttons["Library"].firstMatch.tap()
-        app.buttons["wheelTest"].firstMatch.tap()
+        let library = app.tabBars.buttons["Library"].firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 25))
+        library.tap()
+        let original = app.buttons["wheelTest"].firstMatch
+        // Wait for the tab transition and the accessibility tree to settle
+        // before sending the tap. A visible tab alone is not a ready player.
+        XCTAssertTrue(original.waitForExistence(timeout: 50))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: original)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 25), .completed)
+        original.tap()
         app.buttons["playPause"].firstMatch.expectControlValue("Playing", timeout: 40)
     }
 }

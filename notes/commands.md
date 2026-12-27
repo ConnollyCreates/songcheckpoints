@@ -68,3 +68,7 @@ These commands come from the workflow. Successful iOS builds were confirmed on 2
 - The private static host returns the example as a whole file. The comparison uses a typed in-memory URL for that bundled file and tests the 32-second seek in WebKit on iOS.
 - The iPhone 16e run showed a typed label onscreen but an empty persisted label after immediate termination. Save on Done before dismissal, retain the swipe fallback and keep the immediate relaunch test.
 - The iPhone starter-pack UI test accepts all 12 entries and jumps in the included file. The separate bridge test checks identical numeric IDs across Music and SoundCloud, rejects a partial import and preserves existing user choices.
+- Use `python3 scripts/test_shortcut.py` for both single-action Seek sources. Reissue archives on a Mac signed in to iCloud. Anonymous CI signing failed for lack of an iCloud identity.
+- Run `node --test web/tests/friends.test.mjs` and the macOS WebKit suite. Windows WebKit may reject all media object URLs. Test local-file IndexedDB playback on macOS WebKit and Chromium.
+- iPhone Simulator snapshots may stall while audio keeps playing. Verify progress via the slider value and elapsed time after the selected cue. Wait for tab content before tapping a control.
+- PR job 52175023246 passed on the first friends integration. Safari played the original, saved a mark and jumped past 0:32. Recheck the physical output and external apps while parked.

@@ -4,7 +4,37 @@ import * as logic from '../friends/model.js'
 import {durationText,parseClock,pick,place,readInvite,shareCode,visible,calendar,canApply,byTime} from "../friends/model.js"
 const cues=[{time:8,label:'Hats'},{time:16,label:'Drop'}]
 const n={id:'night',title:'Night Drive',artist:'Original',duration:84}
+test('swipe changes track only for a quick horizontal gesture over the cover',()=>{
+ assert.equal(logic.swipeDirection(-67,11,380),1)
+ assert.equal(logic.swipeDirection(72,-8,320),-1)
+ for(const [x,y,t] of [[51,3,130],[88,76,200],[90,0,1000]])assert.equal(logic.swipeDirection(x,y,t),0)
+})
+test('letter index points to the first unpinned matching song in a sorted library',()=>{
+ const byArtist=[{id:'p',artist:'Zed'},{id:'1',artist:'13'},{id:'2',artist:'Éna'},{id:'3',artist:'Eva'},{id:'4',artist:'Zed'}]
+ assert.deepEqual(logic.letterIndex(byArtist,'artist',['p']),[['#',1],['E',2],['Z',4]])
+ assert.deepEqual(logic.letterIndex(byArtist,'recent',[]),[])
+})
 const guide={id:'manual:86555daf-9786-4ffc-a183-0ec5fe2898cb',sheet:true,title:'Test mix',artist:'Someone',duration:120}
+test('multi-file guide suggestions never auto-match ambiguous titles or ignore version and duration',()=>{
+ const song={id:'salami:9:1',title:'Home',artist:'Éva',duration:120,points:[{time:12,label:'Verse'}]}
+ const remix={...song,id:'salami:10:1',title:'Home (Remix)'}
+ const other={...song,id:'salami:1:1',artist:'Other'}
+ const files=['01 - Eva - Home','Home','Eva - Home (Live)','Home (Remix)','Home'].map((title,i)=>({id:String(i),title,duration:i===4?131:120,local:true}))
+ const results=logic.suggestFiles(files,[song,remix,other])
+ assert.deepEqual(results.map(x=>[x.file.id,x.guide.id]),[['0',song.id],['3',remix.id]])
+ assert.equal(files[0].cues,undefined)
+ assert.deepEqual(logic.suggestFiles([files[4]],[song]),[])
+ assert.deepEqual(logic.suggestFiles([files[0]],[song],{0:[{time:12,label:'Mine'}]}),[])
+})
+test('friend tests use explicit limits and export only reviewed answers',()=>{
+ const opt=logic.trialOptions('#try=2-year')
+ assert.deepEqual(opt,{limit:2,price:'year'})
+ assert.equal(logic.trialOptions('#try=99-year'),null)
+ assert.deepEqual(logic.trialOptions('#try=0-once'),{limit:0,price:'once'})
+ const report=logic.trialReport({answers:{spotify:'both',music:'unexpected secret',steering:'track',title:'private music',install:'ok'},...opt,files:['audio.mp3'],recent:['A song']})
+ assert.match(report,/Spotify.*0:45/);assert.match(report,/9.99/);assert.match(report,/track/i)
+ assert.doesNotMatch(report,/secret|private|audio\.mp3|A song/i)
+})
 test('guide share omits personal data, requires a review, and refuses unsafe links and mismatched editions',()=>{
  const point={time:15.4,label:'Sing',personal:true}
  const shared=logic.bundleGuide({...guide,secret:'do not leak'},[point])

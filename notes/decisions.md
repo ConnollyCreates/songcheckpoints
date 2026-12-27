@@ -34,3 +34,7 @@
 - Reread provider playlists instead of maintaining a stale imported copy. Do not add Spotify to a combined product. The trial’s service screens are simulations.
 - The lab keeps completed comparison sessions locally with explicit export and deletion. Separate scripted action counts from observed listener behavior. No remote collection.
 - One metadata approval can serve multiple players. Only SoundCloud rows enter the widget. Native imports preflight the merged collection sizes, and Music resolves the current playlist order on every start.
+- The owner authorized a separate public friends link. Keep the previous private site unchanged. Open approvals and commercial licenses are separate from this test.
+- Follow Music uses the system player without replacing the queue. Require a matching identifiable playing song at the moment of each explicit user command.
+- Test generic iOS Seek independently on each full track. The web timer is manual, never observes another player and needs a new reference time after interruptions. No provider account is connected.
+- Optional survey answers and calendar reminders are local. A weekly native reminder is off by default. One, two and unlimited local marks are research options with no billing. Keep external guide marks free.

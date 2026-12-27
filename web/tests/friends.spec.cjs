@@ -89,3 +89,58 @@ test('friends · both downloads match the checked single-Seek archives',async({p
     expect(crypto.createHash('sha256').update(data).digest('hex')).toBe(digest)
   }
 })
+
+test('friends · a slow catalog never takes the listener out of Settings',async({page:p})=>{
+  let resume
+  const gate=new Promise(resolve=>{resume=resolve})
+  await p.route('**/demo.json',async route=>{await gate;await route.continue()})
+  await p.reload()
+  await p.locator('#settingsTab').tap()
+  await expect(p.locator('#feedbackForm')).toBeVisible()
+  resume()
+  await expect(p.locator('audio')).toHaveAttribute('src',/^(blob:|.*night\.mp3)/)
+  await expect(p.locator('#feedbackForm')).toBeVisible()
+  await p.locator('#feedbackForm').tap()
+  await p.selectOption('#rating-music','both')
+  const report=await p.locator('#resultText').inputValue()
+  expect(report).toMatch(/Apple Music.*0:45/)
+  expect(report).not.toContain('Night Drive')
+})
+test('friends · rapid user presses survive a temporarily unseekable player',async({page:p})=>{
+  await p.locator('#play').tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(.1)
+  await p.locator('#play').tap()
+  await p.evaluate(()=>{
+    const audio=document.querySelector('audio')
+    const real=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime')
+    const until=performance.now()+420
+    Object.defineProperty(audio,'currentTime',{
+      configurable:true,
+      get(){return real.get.call(this)},
+      set(v){if(performance.now()>=until)real.set.call(this,v)}
+    })
+    for(let i=0;i<3;i++)document.getElementById('next').click()
+  })
+  await expect.poll(()=>now(p)).toBeGreaterThanOrEqual(32)
+  expect(await now(p)).toBeLessThan(38)
+})
+test('friends · gesture navigation and artist index work with the entire guide pack',async({page:p})=>{
+  const guides=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../friends/salami.json'),'utf8'))
+  expect(guides.length).toBe(1092)
+  expect(guides.reduce((n,t)=>n+t.points.length,0)).toBe(10501)
+  await p.locator('#settingsTab').tap()
+  await p.locator('#restoreFile').setInputFiles({
+    name:'guides.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'marks2',tracks:[],guides}))
+  })
+  await p.locator('#merge').tap()
+  await expect(p.locator('#totals')).toHaveText('1095 tracks')
+  await p.locator('#order').tap()
+  await p.locator('#order').tap()
+  await p.getByRole('button',{name:'Jump to Y',exact:true}).tap()
+  await expect.poll(()=>p.evaluate(()=>document.activeElement.querySelector('small')?.textContent)).toMatch(/^Y/)
+  const start=await p.evaluate(()=>scrollY)
+  await p.evaluate(()=>document.activeElement.click())
+  await expect(p.locator('#guideClock')).toBeVisible()
+  await p.locator('#libraryTab').tap()
+  expect(Math.abs(await p.evaluate(()=>scrollY)-start)).toBeLessThan(60)
+})
