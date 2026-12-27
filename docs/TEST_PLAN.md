@@ -7,8 +7,8 @@ Stay parked for setup and every check. Start with the bundled recording so a sub
 1. Connect the phone to the car. Select it as the media source. Record whether it is Bluetooth, USB or CarPlay.
 2. Open **Checkpoints → Library → Signal Run**. Check that the sound comes from the car and note the output shown at the top. Music permission is optional.
 3. In the first few seconds press **wheel Next** twice, then **Previous** within two seconds. Expect **0:16 Drums → 0:32 Marimba → 0:16 Drums**. The title should stay **Signal Run**. Previous after two seconds returns to the beginning of the current section.
-4. Confirm a **remote** message and a rising **Jumps received** number. If nothing arrived, repeat with **Control Center → Now Playing**, then the app’s own buttons. Start the recording again from Library to reset it to zero.
-5. Try the top-left expand button for larger controls. Tap **Drop Checkpoint**. Edit using the sliders, then close and reopen the app to check the saved time. The menu can restore missing test cues.
+4. Confirm a **remote** message and a rising **Wheel and remote jumps** number in Settings. If nothing arrived, repeat with **Control Center → Now Playing**, then the app’s own buttons. Start the recording again from Library to reset it to zero.
+5. Try the steering wheel at the top right for Drive mode. Tap **Mark**, then **Done**. Edit using the sliders, then close and reopen the app to check the saved time. The menu can restore missing test cues.
 
 | Observation | Next check |
 | --- | --- |
@@ -46,7 +46,7 @@ Use the **Test Log** flag before each test to number your observations. The demo
 2. Start with **A+B** and **Activate audio session** off. Note whether Now Playing says **Direct audio** or **Apple Music**. The queue experiments only apply to the latter.
 3. With Checkpoints visible, repeat the single, double and previous presses. Apple’s player can advance the queue before the app can act. If you see **Retry with Apple Music IDs**, try it once and compare.
 4. Compare **A** and **B** in Settings, and optionally A with audio session activation on. Each change reloads the current Music song. Restore the default when finished.
-5. Repeat with the phone locked to learn whether playback or detection stops. Return to the foreground and use large controls if necessary. Let a song finish in the playlist to test natural advance.
+5. Repeat with the phone locked to learn whether playback or detection stops. Return to the foreground and use Drive mode if necessary. Let a song finish in the playlist to test natural advance.
 
 ## Read the evidence
 

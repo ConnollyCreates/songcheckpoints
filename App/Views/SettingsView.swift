@@ -19,6 +19,8 @@ struct SettingsView: View {
                 ReminderSection()
                 Section("Wheel test & files") {
                     LabeledContent("Output", value: player.output)
+                    LabeledContent("Wheel and remote jumps", value: "\(player.remoteCount)")
+                    if let event = player.lastTrigger { Text(event).font(.footnote.monospacedDigit()) }
                     Text("Start Signal Run or an imported recording. While parked, try Next on your lock screen and then on the wheel. Look for “remote” on Now Playing.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }

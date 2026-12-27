@@ -12,8 +12,8 @@ Save moments inside a song and return to them with Next and Previous. The iPhone
 
 1. Open **Checkpoints → Library → Play offline example**. This original 80-second recording starts immediately without a subscription, network or Music permission.
 2. While it plays, press **Next** twice within the opening seconds. Listen for drums at **0:16** and marimba at **0:32**. Press **Previous** within two seconds to return to **0:16**. The other cues are at **0:48** and **1:04**. The recording repeats.
-3. Try the same sequence with the phone’s Now Playing controls and then with the steering wheel. Look for **remote** in Now Playing and a rising **Jumps received** count. The [parked test](docs/TEST_PLAN.md) explains what to check if there is no jump.
-4. Tap **Drop Checkpoint** to mark a new spot. The default saves 0.3 seconds before the tap. Tap a row to play it, or its sliders to edit the name and timing. The top-left expand button opens larger controls and keeps the display awake while playing.
+3. Try the same sequence with the phone’s Now Playing controls and then with the steering wheel. Look for **remote** above the Now Playing buttons and a rising **Wheel and remote jumps** count in Settings. The [parked test](docs/TEST_PLAN.md) explains what to check if there is no jump.
+4. Tap **Mark this moment** to save a new spot, then pick a name or **Undo**. The default saves 0.3 seconds before the tap. Tap a colored section to play it, or its sliders to edit the name and timing. The steering wheel at the top right opens **Drive mode**, which is mostly one large Next button and keeps the display awake while playing.
 
 ## Install from a Windows PC
 
