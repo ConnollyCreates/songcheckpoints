@@ -16,6 +16,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                ReminderSection()
                 Section("Wheel test & files") {
                     LabeledContent("Output", value: player.output)
                     Text("Start Signal Run or an imported recording. While parked, try Next on your lock screen and then on the wheel. Look for “remote” on Now Playing.")

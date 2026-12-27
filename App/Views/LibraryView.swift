@@ -20,6 +20,9 @@ struct LibraryView: View {
     @ObservedObject private var shelf = RecordingShelf.shared
     @AppStorage("library.lastPlaylist") private var lastPlaylist = ""
     @State private var showingPacks = false
+    @State private var follow = false
+    @AppStorage("library.markedOnly") private var markedOnly = false
+    @AppStorage("library.sortTitle") private var sortTitle = false
     @State private var importing = false
     @State private var message: String?
     @State private var removal: AudioFile?
@@ -66,6 +69,10 @@ struct LibraryView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Open SoundCloud")
                         .accessibilityIdentifier("soundCloud")
+                        Button { follow = true } label: {
+                            Label("Follow Music", systemImage: "music.note.tv")
+                        }
+                        .accessibilityIdentifier("followMusic")
                         if let recent = playlists.first(where: { String($0.persistentID) == lastPlaylist }) {
                             Button { openPlaylist(recent) } label: {
                                 Label("Play again · \(recent.name ?? "Playlist")", systemImage: "play.circle.fill")
@@ -99,6 +106,7 @@ struct LibraryView: View {
             }
             .listSectionSpacing(16)
             .navigationTitle("Library")
+            .sheet(isPresented: $follow) { FollowMusicView() }
             .sheet(isPresented: $showingPacks) {
                 CheckpointPacksView(records: tracks) { url in importSelected(.success([url])) }
             }
@@ -173,9 +181,14 @@ struct LibraryView: View {
     @ViewBuilder private var musicRows: some View {
         let counts = checkpointCounts
         if scope == .songs {
-            let matches = songs.filter { matchesSearch($0.title ?? "", $0.artist ?? "") }
+            let matches = filteredMusic(counts)
+            HStack {
+                Button(markedOnly ? "Marked only" : "All songs") { markedOnly.toggle() }
+                Spacer()
+                Button(sortTitle ? "Title A-Z" : "Library order") { sortTitle.toggle() }
+            }.buttonStyle(.borderless)
             if matches.isEmpty {
-                Text(search.isEmpty ? "Add songs to your library in Music, then pull down to refresh." : "No songs match.")
+                Text(markedOnly ? "No marked songs here. Tap Marked only to show everything." : (search.isEmpty ? "Add songs to your library in Music, then pull down to refresh." : "No songs match."))
                     .foregroundStyle(.secondary)
             }
             ForEach(Array(matches.enumerated()), id: \.element.persistentID) { index, item in
@@ -259,7 +272,18 @@ struct LibraryView: View {
     }
 
     private func matchesSearch(_ title: String, _ artist: String) -> Bool {
-        search.isEmpty || title.localizedCaseInsensitiveContains(search) || artist.localizedCaseInsensitiveContains(search)
+        search.isEmpty || title.localizedStandardContains(search) || artist.localizedStandardContains(search)
+    }
+
+    private func filteredMusic(_ counts: [String:Int]) -> [MPMediaItem] {
+        let result = songs.filter { item in
+            guard matchesSearch(item.title ?? "", item.artist ?? "") else { return false }
+            guard markedOnly else { return true }
+            let key = LibraryAccess.key(for: item)
+            return (counts[key] ?? 0) > 0 || shelf.entry(key: key, seconds: item.playbackDuration) != nil
+        }
+        guard sortTitle else { return result }
+        return result.sorted { ($0.title ?? "").localizedStandardCompare($1.title ?? "") == .orderedAscending }
     }
 
     private func reloadIfNeeded() {

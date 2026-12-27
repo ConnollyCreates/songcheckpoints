@@ -87,6 +87,12 @@ struct OpenSoundCloudPlaylistIntent: AppIntent {
 
 struct CheckpointShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: MarkSystemMusic(), phrases: ["Mark Music in \(.applicationName)"],
+                    shortTitle: "Mark in Music", systemImageName: "bookmark.fill")
+        AppShortcut(intent: NextSystemMusic(), phrases: ["Next Music moment in \(.applicationName)"],
+                    shortTitle: "Next in Music", systemImageName: "forward.end.fill")
+        AppShortcut(intent: Jump45SystemMusic(), phrases: ["Jump forty five in \(.applicationName)"],
+                    shortTitle: "Jump to 45 in Music", systemImageName: "timer")
         AppShortcut(
             intent: NextCheckpointIntent(),
             phrases: [

@@ -66,7 +66,8 @@ def verify(path):
             require(z.read(app + filename) == (web / filename).read_bytes(),
                     f"missing or stale SoundCloud resource {filename}")
         actions = json.loads(z.read(app + "Metadata.appintents/extract.actionsdata"))["actions"]
-        require({"NextCheckpointIntent", "PreviousCheckpointIntent", "DropCheckpointIntent", "OpenSoundCloudPlaylistIntent"} <= set(actions),
+        require({"MarkSystemMusic", "NextSystemMusic", "Jump45SystemMusic",
+                 "NextCheckpointIntent", "PreviousCheckpointIntent", "DropCheckpointIntent", "OpenSoundCloudPlaylistIntent"} <= set(actions),
                 "missing shortcut metadata")
         print(f"{p['CFBundleDisplayName']} {p['CFBundleShortVersionString']} ({p['CFBundleVersion']})")
         print(f"arm64 device, iOS {p['MinimumOSVersion']}+, {p['DTSDKName']}, {len(actions)} shortcuts")
