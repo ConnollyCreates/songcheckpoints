@@ -1,5 +1,10 @@
 # Commands and verification
 
+- In iPhone 17 Pro simulator run 52188915316, the in-app SoundCloud picker imported the NASA sets, confirmed a seek on track two, and reported the requested 3 s, 8 s, 3 s and 11 s values to iOS Now Playing. Physical wheel delivery remains untested.
+
+- Test the offline shell with `node --test web/tests/offline.test.cjs`. Sites redirects listen.html to /listen. An offline navigation must use a same-origin HTML response without the cached redirect chain.
+- The browser suite tests a 275-track set, a blocked first recording, and a switch before the widget delivers a change event. The optional live Safari test imports the NASA selections and reopens a personal mark.
+
 - Run `node --test web/tests/collections.test.cjs` from the root and `npx playwright test -c tests/playwright.config.cjs playlists.spec.cjs` from web/ for the overlap, reorder, preview, replacement and track-change cases.
 - The optional live SoundCloud simulator test imports Apollo and Mercury through the NASA profile and measures an actual seek on track two. The public site uses the same picker as the bridge. Physical Music access and car commands still need the phone.
 - Windows WebKit can skip tracks that play in Chromium. Verify the exact ID and playhead with the official widget and recheck on the iOS simulator. Never use a moving slider alone as proof of playback.

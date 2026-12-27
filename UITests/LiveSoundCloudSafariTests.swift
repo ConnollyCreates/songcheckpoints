@@ -4,6 +4,70 @@ import XCTest
 /// Opt in with SC_LIVE_TEST=1. Exercise the same unmodified static page in
 /// Mobile Safari, with a fresh browser profile and a public NASA recording.
 final class LiveSoundCloudSafariTests: XCTestCase {
+    /// Exercise the same picker as the public pilot. There is no test-only
+    /// browser route, injected audio, or synthetic profile in this test.
+    @MainActor
+    func testChoosePublicPlaylistsAndReopenAMarkInSafari() throws {
+        continueAfterFailure = false
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.open(try XCTUnwrap(URL(string: "http://127.0.0.1:48227/friends/")))
+        defer { safari.terminate() }
+        let web = safari.webViews.firstMatch
+        func button(_ name: String) -> XCUIElement { web.buttons[name].firstMatch }
+        func tap(_ item: XCUIElement, _ purpose: String, timeout: TimeInterval = 25) {
+            guard item.waitForExistence(timeout: timeout) else {
+                print(safari.debugDescription)
+                return XCTFail("No control for \(purpose)")
+            }
+            item.tap()
+        }
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        let profile = button("Choose from a profile")
+        for _ in 0..<3 {
+            if profile.waitForExistence(timeout: 7) { break }
+            let welcome = safari.buttons.matching(
+                NSPredicate(format: "label IN {'Continue','Not Now','No Thanks'}")
+            ).firstMatch
+            if welcome.exists && welcome.isHittable { welcome.tap() }
+        }
+        dismissSafariTip(safari, web: web)
+        tap(profile, "open SoundCloud profile")
+        let select = button("Select all")
+        if !select.waitForExistence(timeout: 8), profile.exists && profile.isHittable && profile.isEnabled {
+            dismissSafariTip(safari, web: web)
+            profile.tap()
+        }
+        tap(select, "select only playlists", timeout: 35)
+        let both = button("Import 2 playlists")
+        XCTAssertTrue(both.waitForExistence(timeout: 12))
+        capture("Safari · real SoundCloud playlist picker")
+        tap(both, "import both playlists")
+        let apollo = web.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Apollo Sounds'")).firstMatch
+        tap(apollo, "open Apollo Sounds")
+        let drop = button("Drop checkpoint")
+        tap(drop, "mark the current recording", timeout: 40)
+        let personal = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'My checkpoints'")).firstMatch
+        guard personal.waitForExistence(timeout: 16) else {
+            print(safari.debugDescription)
+            return XCTFail("The widget did not confirm the new mark")
+        }
+        let edit = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit Checkpoint'")).firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 12))
+        capture("Safari · my mark with Apollo field notes")
+        tap(button("Playlists"), "return to the playlist library")
+        tap(apollo, "reopen Apollo Sounds")
+        let marked = web.buttons.matching(NSPredicate(format: "label CONTAINS 'Checkpoints' AND label CONTAINS '4'")).firstMatch
+        tap(marked, "show the saved checkpoint on the first recording", timeout: 40)
+        XCTAssertTrue(personal.waitForExistence(timeout: 15))
+        XCTAssertTrue(edit.waitForExistence(timeout: 15))
+        print("SOUNDCLOUD: Safari selected two NASA playlists, saved and reopened a personal mark")
+    }
+
     @MainActor
     func testSoundCloudCueMovesThePlayheadInSafari() throws {
         continueAfterFailure = false

@@ -5,10 +5,10 @@ const rows='#imports .openSet'
 function install(){
   const Widget=iframe=>{
     const src=new URL(iframe.src),id=new URL(src.searchParams.get('url')).pathname.split('/').at(-1);
-    const rows=id==='652'?[[93,150000],[41,80000],[71,85000]]:id==='55323442'?[[172374176,13529],[172374177,24862],[172374183,14857],[172374186,5432]]:
+    const rows=window.largeQueue?Array.from({length:275},(_,i)=>[i+501,88000]):id==='652'?[[93,150000],[41,80000],[71,85000]]:id==='55323442'?[[172374176,13529],[172374177,24862],[172374183,14857],[172374186,5432]]:
       (window.reverseList?[[43,80000],[41,80000],[42,80000]]:[[41,80000],[42,80000],[43,80000]]);
     const list=rows.map(([id,duration],i)=>({id,duration,title:id===41?'Live opening':id===43?'Finale':'Same title',user:{username:'Test'},
-      last_modified:window.audioVersion||'2025-12-31T15:26:08Z',policy:window.shortPreview?'SNIP':'ALLOW',permalink_url:'https://soundcloud.com/recording/t-'+id}));
+      last_modified:window.audioVersion||'2025-12-31T15:26:08Z',policy:window.blockedId===id?'BLOCK':window.shortPreview?'SNIP':'ALLOW',permalink_url:'https://soundcloud.com/recording/t-'+id}));
     let reading=false;
     let ix=Number(src.searchParams.get('start_track')||0),time=0,paused=true;
     const events={};
@@ -25,7 +25,7 @@ function install(){
       },
       getCurrentSound(fn){const item=list[ix];if(window.delayRead)setTimeout(()=>fn(item),window.delayRead);else fn(item)},
       getDuration(fn){fn(list[ix].duration)},getPosition(fn){fn(time)},isPaused(fn){fn(paused)},
-      play(){paused=false;fire('PLAY')},pause(){paused=true;fire('PAUSE')},
+      play(){if(window.replaceOnPlay)ix=1;paused=false;fire('PLAY')},pause(){paused=true;fire('PAUSE')},
       seekTo(ms){window.seeks.push([list[ix].id,ms]);time=ms;fire('SEEK')},
       skip(i){if(i>=0&&i<list.length){const old=list[ix].id;ix=i;time=0;fire('PAUSE',{soundId:old});api.play()}},
       finish(){const old=list[ix].id;ix++;time=0;fire('FINISH',{soundId:old});api.play()},
@@ -82,6 +82,10 @@ test('profile lists only declared and known sets with uploads separate, no netwo
  await expect(p.locator('#choices .choice')).toHaveCount(3)
  expect(p.external.sort()).toEqual([base,first,second].sort())
  await expect(p.locator('#choices')).toContainText('Public uploads')
+ await tap(p,'#allOptions')
+ await expect(p.locator('#commitPicker')).toHaveText('Import 2 playlists')
+ await expect(p.locator('#choices [data-key^="users:"]')).toHaveAttribute('aria-pressed','false')
+ await tap(p,'#allOptions')
  await tap(p,'#choices [data-key="playlists:651"]')
  await tap(p,'#choices [data-key="playlists:652"]')
  await expect(p.locator('#commitPicker')).toHaveText('Import 2 playlists')
@@ -238,6 +242,52 @@ test('native host gets an isolated library, imports old public sets once and rou
  await expect(p.locator(rows)).toHaveCount(0)
  await expect(p.locator('#link')).toHaveValue('')
  expect(p.external.length).toEqual(0)
+})
+test('long queues show marked recordings and find the current track beyond the first 60',async({page:p})=>{
+ await p.evaluate(()=>window.largeQueue=true)
+ await search(p,first);await ready(p)
+ await expect(p.locator('#queueBody .queueRow')).toHaveCount(60)
+ await p.locator('#song-picker').selectOption('224')
+ await expect(p.locator('#queue-label')).toContainText('225 of 275')
+ await seekAndMark(p,12900)
+ await tap(p,'#queueMode');await tap(p,'#withMarks')
+ await expect(p.locator('#queueBody .queueRow')).toHaveCount(1)
+ await expect(p.locator('#queueBody .queueRow')).toHaveAttribute('data-index','224')
+ await p.locator('#queueQuery').fill('unmatched')
+ await expect(p.locator('#queueBody .queueRow')).toHaveCount(0)
+ await tap(p,'#currentTrack')
+ await expect(p.locator('#queueQuery')).toHaveValue('')
+ await expect(p.locator('#queueBody [aria-current="true"]')).toBeInViewport()
+ await expect(p.locator('#queueBody [aria-current="true"] .rowCount')).toHaveText('1')
+ await tap(p,'#change')
+ await p.evaluate(()=>window.largeQueue=false);await search(p,second);await ready(p)
+ await expect(p.locator('#queueBody .queueRow')).toHaveCount(3)
+ await expect(p.locator('#trackFilters')).toBeHidden()
+})
+test('one unplayable recording leaves the other tracks available and never gets a mark',async({page:p})=>{
+ await p.evaluate(()=>window.blockedId=41)
+ await search(p,first)
+ await expect(p.locator('#track-title')).toHaveText('Track 1 unavailable')
+ await expect(p.locator('#drop')).toBeHidden()
+ await expect(p.locator('#queueBody .queueRow')).toHaveCount(3)
+ await expect(p.locator('[data-index="0"]')).toBeDisabled()
+ await tap(p,'[data-index="1"]')
+ await ready(p)
+ await expect(p.locator('#song-picker')).toHaveValue('1')
+ await seekAndMark(p,4200)
+ expect(Object.keys(await read(p,marksKey))).toEqual(['42'])
+ await tap(p,'#change')
+ await expect(p.locator(rows)).toHaveCount(1)
+})
+test('a provider skipping the chosen track shows what happened and a way to open it',async({page:p})=>{
+ await search(p,first);await ready(p)
+ await p.evaluate(()=>window.replaceOnPlay=true)
+ await tap(p,'#play')
+ await expect(p.locator('#providerNotice')).toBeVisible()
+ await expect(p.locator('#tryOriginal')).toHaveAttribute('href','https://soundcloud.com/recording/t-41')
+ await expect(p.locator('#song-picker')).toHaveValue('1')
+ await seekAndMark(p,3800)
+ expect(Object.keys(await read(p,marksKey))).toEqual(['42'])
 })
 test('links to the original friends player and legacy invites still work',async({page:p})=>{
  await tap(p,'#examples')

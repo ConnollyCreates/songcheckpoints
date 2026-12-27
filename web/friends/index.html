@@ -116,8 +116,10 @@
         </div>
         <button id="drop" class="primary" disabled><svg><use href="#i-flag"/></svg>Drop checkpoint</button>
         <p id="status" role="status"></p>
+        <div id="providerNotice" role="status" hidden><span>SoundCloud moved to a different track.</span> <a id="tryOriginal" target="_blank" rel="noopener noreferrer" hidden>Open requested track ↗</a></div>
         <div id="switcher" hidden><button id="queueMode">Tracks</button><button id="marksMode">Checkpoints</button></div>
         <section id="songList" hidden>
+          <div id="trackFilters" hidden><button class="plain" id="withMarks" aria-pressed="false"><svg><use href="#i-flag"/></svg>Marked tracks</button><button class="plain" id="currentTrack">Current track</button></div>
           <input id="queueQuery" type="search" placeholder="Find a track or artist" aria-label="Find a track or artist" hidden>
           <div id="queueBody"></div>
           <button id="moreRows" class="plain" hidden>Show more tracks</button>

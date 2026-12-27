@@ -139,7 +139,8 @@ function unload(){
   $('edit').close();$('help').close();$('invite').close();
   $('queue').hidden=true;
   $('widget').replaceChildren();
-  $('player').classList.remove('preparing');
+  $('player').classList.remove('preparing','blocked');
+  $('providerNotice').hidden=true;
   $('drop').disabled=true;
   $('retry').hidden=true;
   $('marks').replaceChildren();
@@ -230,14 +231,35 @@ function changing(s){
   $('track-title').textContent='Loading next recording…';$('artist').textContent='';
   $('source-link').removeAttribute('href');
   $('queue').inert=true;$('queueBody').replaceChildren();
-  s.track=null;s.playing=false;s.points=[];s.outside=[];s.started=false;
+  s.track=null;s.playing=false;s.points=[];s.outside=[];s.started=false;s.blocked=false;
+  $('providerNotice').hidden=true;
 }
 // Only getCurrentSound can confirm the identity of a new recording. SoundCloud
 // can emit PAUSE / FINISH for the old item after changing the current index.
 // Ignore those timestamps and cancel stale asynchronous reads and editor state.
+function unavailableInSet(s,i,item){
+  clearTimeout(s.timeout);clearInterval(s.timer);
+  s.index=i;s.blocked=true;s.list[i]=item;s.expectedPlay=null;
+  $('player').classList.remove('preparing');
+  $('player').classList.add('blocked');
+  $('entry').hidden=true;$('player').hidden=$('change').hidden=false;
+  $('queue').hidden=false;$('controls').inert=false;$('queue').inert=false;
+  $('track-title').textContent='Track '+(i+1)+' unavailable';
+  $('artist').textContent='';
+  $('remote').textContent='';
+  $('retry').hidden=true;
+  $('drop').disabled=true;
+  showQueue(s);
+  playlists?.remember(s);playlists?.display(s);
+  say('SoundCloud can’t play this recording here. Choose another track.',false,true);
+  if(!host&&navigator.mediaSession)try{
+    navigator.mediaSession.playbackState='none';navigator.mediaSession.metadata=null;
+  }catch{}
+  post('closed');window.scrollTo(0,0);
+}
 function readTrack(s,expected,unavailable){
   if(session!==s)return;
-  const ticket=++s.read;
+  const ticket=++s.read,readingSince=clock();
   const current=()=>s===session&&ticket===s.read;
   changing(s);
   const widget=s.widget;
@@ -252,8 +274,12 @@ function readTrack(s,expected,unavailable){
       if(!current())return;
       widget.getCurrentSound(item=>{
         if(!current())return;
-        if(s.isSet&&(!item?.permalink_url||String(s.list[i]?.id)!==String(item.id)||
-          (expected&&String(item.id)!==expected))){
+        const verified=s.isSet&&item?.id&&String(s.list[i]?.id)===String(item.id);
+        if(verified&&(item.policy==='BLOCK'||item.sharing==='private'||item.streamable===false)){
+          unavailableInSet(s,i,item);return;
+        }
+        if(s.isSet&&(!item?.permalink_url||!verified||
+          (expected&&String(item.id)!==expected&&clock()-readingSince<2300))){
           retry();return;
         }
         widget.getDuration(ms=>{
@@ -308,8 +334,10 @@ function readTrack(s,expected,unavailable){
 function showQueue(s){
   const selector=$('song-picker');selector.replaceChildren();
   s.list.forEach((item,i)=>{
-    const title=item?.title||'Track '+(i+1);
-    selector.add(new Option((i+1)+' · '+title,String(i)));
+    const title=item?.sharing==='private'?'Private track':item?.title||'Track '+(i+1);
+    const option=new Option((i+1)+' · '+title,String(i));
+    option.disabled=item?.policy==='BLOCK'||item?.sharing==='private'||item?.streamable===false;
+    selector.add(option);
   });
   selector.value=String(s.index);
   $('queue-label').textContent='Track '+(s.index+1)+' of '+s.list.length+'  ▾';
@@ -332,7 +360,7 @@ function completeList(s) {
           if(t?.title||!info)return t;
           changed=true;return info;
         });
-        if(changed&&s.track){showQueue(s);playlists?.display(s)}
+        if(changed&&(s.track||s.blocked)){showQueue(s);playlists?.display(s)}
         refresh();
       });
     },waits.shift());
@@ -341,12 +369,13 @@ function completeList(s) {
 }
 function chooseSong(index){
   const s=session;
-  if(!s?.isSet||!s.track||!Number.isInteger(index)||index<0||index>=s.list.length||s.index===index)return false;
+  if(!s?.isSet||(!s.track&&!s.blocked)||!Number.isInteger(index)||index<0||index>=s.list.length||s.index===index)return false;
   const id=String(s.list[index]?.id||'');
+  s.expectedPlay={id,link:trackLink(s.list[index]?.permalink_url),at:clock()};
   // Disable all cue actions before starting an asynchronous track change.
   changing(s);
   s.widget.skip(index);
-  if(!s.track)readTrack(s,id||null);
+  if(!s.track&&!s.blocked)readTrack(s,id||null);
   return true;
 }
 function syncTrack(s){
@@ -484,7 +513,14 @@ function confirmPlayback(s){
   });
 }
 function present(s,preview){
-  $('player').classList.remove('preparing');
+  $('player').classList.remove('preparing','blocked');
+  const requested=s.expectedPlay;
+  if(requested?.id&&requested.id!==s.track.id&&clock()-requested.at<8000){
+    $('tryOriginal').hidden=!requested.link;
+    if(requested.link)$('tryOriginal').href=requested.link;
+    $('providerNotice').hidden=false;
+    s.expectedPlay=null;
+  }
   $('entry').hidden=true;$('player').hidden=$('change').hidden=false;
   $('retry').hidden=true;$('drop').disabled=!!preview;
   $('track-title').textContent=s.track.title;
@@ -527,6 +563,7 @@ function observe(s,ms,force){
   const now=clock();
   const pending=s.cursor.pending;
   if(Number.isFinite(ms)){
+    if(ms>180&&s.expectedPlay?.id===s.track.id)s.expectedPlay=null;
     s.lastEvent=now;
     s.cursor.observe(ms,now);
     if(pending&&!s.cursor.pending)miss(s);
@@ -569,6 +606,10 @@ function publish(s){
 }
 function play(s){
   if(s.playing)return;
+  if(s.isSet){
+    s.expectedPlay={id:s.track.id,link:s.track.link,at:clock()};
+    $('providerNotice').hidden=true;
+  }
   if(s.cursor.value>=s.track.duration-.04)seek(s,0);
   clearTimeout(s.playWait);
   s.playWait=setTimeout(()=>{

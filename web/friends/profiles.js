@@ -160,6 +160,7 @@ function mount({open,stop,active,choose,command,library,records,warning}){
   open(p.link,{row:current,resume:current.recording?current:undefined})
  }
  function remember(s){
+  if(s.blocked&&s.row&&!find(s.row.key))save([s.row,...saved])
   if(!s.track||!s.source)return
   const old=s.row||find(s.source.kind+':'+s.source.id)
   let p=old
@@ -174,8 +175,10 @@ function mount({open,stop,active,choose,command,library,records,warning}){
   save([next,...saved.filter(v=>v.key!==next.key)])
  }
  function inPicker(){return options.filter(o=>matches(o.title+' '+o.author,$('pickQuery').value))}
+ // Select all applies to playlists. Public uploads are an optional feed.
+ const selectable=()=>inPicker().filter(o=>!find(o.key)&&o.kind!=='users')
  function action(){
-  const visible=inPicker().filter(o=>!find(o.key))
+  const visible=selectable()
   $('allOptions').hidden=!visible.length
   $('allOptions').textContent=visible.length&&visible.every(o=>picked.has(o.key))?'Clear visible':$('pickQuery').value?'Select matches':'Select all'
   $('commitPicker').disabled=picked.size===0
@@ -190,7 +193,7 @@ function mount({open,stop,active,choose,command,library,records,warning}){
    const savedRow=find(p.key)
    const row=make('button','choice')
    row.dataset.key=p.key
-   const desc=p.kind==='users'?'Recent tracks · Uploads only':p.kind==='tracks'?'Single track':p.author||'SoundCloud'
+   const desc=p.kind==='users'?'Optional · Recent uploads':p.kind==='tracks'?'Single track':p.author||'SoundCloud'
    const label=caption(p.title,desc)
    row.append(art(p),label)
    const control=make('span',savedRow?'inList':'choiceMark',savedRow?'Open':'')
@@ -358,7 +361,7 @@ function mount({open,stop,active,choose,command,library,records,warning}){
  $('pickQuery').oninput=renderChoices
  $('closePicker').onclick=()=>{resetSearch();clearError();adding=false;renderHome();$('link').value='';field()}
  $('allOptions').onclick=()=>{
-  const visible=inPicker().filter(p=>!find(p.key))
+  const visible=selectable()
   const clear=visible.every(p=>picked.has(p.key))
   for(const p of visible)if(clear)picked.delete(p.key);else picked.add(p.key)
   renderChoices()
@@ -439,20 +442,27 @@ function mount({open,stop,active,choose,command,library,records,warning}){
    const title=clean(item?.title||old?.title||'Track '+(i+1))
    const artist=clean(item?.user?.username||'')
    let amount=0
+   const unavailable=item?.policy==='BLOCK'||item?.streamable===false||item?.sharing==='private'||(s.blocked&&i===s.index)
    if(i===s.index)amount=s.points.length
-   else if(item?.duration>0){
+   else if(!unavailable&&item?.duration>0){
     const key={id,duration:item.duration/1000}
     const target={durationMs:Math.round(item.duration),version:item.last_modified,preview:item.policy==='SNIP'}
     const own=sameAudio(old,target)?old.points:undefined
     amount=library.lookup(key,item,target.preview,own).match.points.length
    }
-   return {i,title,artist,amount}
-  }).filter(t=>matches(t.title+' '+t.artist,$('queueQuery').value))
-  for(const {i,title,artist,amount} of rows.slice(0,queueLimit)){
+   return {i,title:item?.sharing==='private'?'Private track':title,artist,amount,unavailable}
+  }).filter(t=>(!s.markedOnly||t.amount>0)&&matches(t.title+' '+t.artist,$('queueQuery').value))
+  $('withMarks').setAttribute('aria-pressed',String(!!s.markedOnly))
+  for(const {i,title,artist,amount,unavailable} of rows.slice(0,queueLimit)){
    const row=make('button','queueRow')
    row.dataset.index=String(i)
    row.setAttribute('aria-current',i===s.index?'true':'false')
-   row.append(make('span','number',String(i+1)),caption(title,artist||'SoundCloud'))
+   row.append(make('span','number',String(i+1)),caption(title,unavailable?'Unavailable in this player':artist||'SoundCloud'))
+   if(unavailable){
+    row.disabled=true
+    area.append(row)
+    continue
+   }
    if(amount){
     const total=make('span','rowCount',String(amount))
     total.setAttribute('aria-label',countText(amount,'checkpoint'));total.prepend(icon('flag'))
@@ -460,14 +470,15 @@ function mount({open,stop,active,choose,command,library,records,warning}){
    }
    row.append(icon('play'))
    row.onclick=()=>{
-    if(active()!==s||!s.track)return
+    if(active()!==s||(!s.track&&!s.blocked))return
+    switchMode('marks')
     if(i===s.index)command('play')
     else choose(i)
-    switchMode('marks');window.scrollTo({top:0})
+    window.scrollTo({top:0})
    }
    area.append(row)
   }
-  if(!rows.length)area.append(make('p','muted','No matching tracks.'))
+  if(!rows.length)area.append(make('p','muted',s.markedOnly&&!$('queueQuery').value?'No marked tracks yet. Tap Marked tracks again to see all.':'No matching tracks.'))
   $('moreRows').hidden=queueLimit>=rows.length
  }
  function switchMode(next){
@@ -476,23 +487,38 @@ function mount({open,stop,active,choose,command,library,records,warning}){
   $('marksMode').setAttribute('aria-pressed',String(mode==='marks'))
   $('songList').hidden=mode!=='tracks'
   $('activeMarks').hidden=mode==='tracks'
-  if(mode==='tracks'&&active()?.track)listTracks(active())
+  if(mode==='tracks'&&(active()?.track||active()?.blocked))listTracks(active())
  }
  function display(s){
   $('listTitle').textContent=s.isSet?s.listName||'Playlist':'SoundCloud'
   $('switcher').hidden=!s.isSet
   $('queueMode').textContent='Tracks · '+(s.list?.length||1)
   $('marksMode').textContent='Checkpoints · '+s.points.length
-  $('queueQuery').hidden=!s.isSet||s.list.length<6
+  $('queueQuery').hidden=$('trackFilters').hidden=!s.isSet||s.list.length<6
   if(!s.isSet||!s.uiReady){
     s.uiReady=true;queueLimit=60;$('queueQuery').value=''
     switchMode(s.isSet?'tracks':'marks')
-  }else if(mode==='tracks')listTracks(s)
+  }else if(s.blocked)switchMode('tracks')
+  else if(mode==='tracks')listTracks(s)
  }
  $('queueMode').onclick=()=>switchMode('tracks')
  $('marksMode').onclick=()=>switchMode('marks')
- $('queueQuery').oninput=()=>{queueLimit=60;if(active()?.track)listTracks(active())}
- $('moreRows').onclick=()=>{queueLimit+=60;if(active()?.track)listTracks(active())}
+ const currentList=()=>active()?.isSet&&(active().track||active().blocked)?active():null
+ $('withMarks').onclick=()=>{
+  const s=currentList()
+  if(!s)return
+  s.markedOnly=!s.markedOnly
+  queueLimit=60;listTracks(s)
+ }
+ $('currentTrack').onclick=()=>{
+  const s=currentList()
+  if(!s)return
+  s.markedOnly=false;$('queueQuery').value='';queueLimit=Math.max(60,s.index+16)
+  listTracks(s)
+  $('queueBody').querySelector('[aria-current="true"]')?.scrollIntoView({block:'center',behavior:'instant'})
+ }
+ $('queueQuery').oninput=()=>{queueLimit=60;if(currentList())listTracks(currentList())}
+ $('moreRows').onclick=()=>{queueLimit+=60;if(currentList())listTracks(currentList())}
  function home(){
   resetSearch()
   $('link').value='';$('localQuery').value='';$('queueBody').replaceChildren()

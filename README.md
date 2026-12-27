@@ -1,6 +1,6 @@
 # Song Checkpoints
 
-Save moments inside a song and return to them with Next and Previous. The iPhone test build (0.6.1, iOS 17+) and [public web pilot](https://song-checkpoints-listen.vastcarol128.chatgpt.site/) open with playlists. Test car controls while parked.
+Save moments inside a song and return to them with Next and Previous. The iPhone test build (0.6.2, iOS 17+) and [public web pilot](https://song-checkpoints-listen.vastcarol128.chatgpt.site/) open with playlists. Test car controls while parked.
 
 ## Import your playlists
 
@@ -43,7 +43,7 @@ The player keeps public links, titles and your checkpoint times and labels on th
 ## Get a whole playlist ready
 
 - **Music** — Tap Apple Music, allow library access and choose one or more playlists. Tap Import and open a playlist to choose a song. **Play again** is a shortcut to the last Music playlist. It starts from the first track and reads the current playlist instead of a saved copy.
-- **SoundCloud** — The arrows above the player change songs. The controls below jump through checkpoints. The playlist shortcut reopens the last recording by ID when available, even after a reorder. It starts paused and does not seek to an old time.
+- **SoundCloud** — The arrows above the player change songs. The controls below jump through checkpoints. On longer sets, tap **Marked tracks** to narrow the list or **Current track** to find the playing recording. The playlist shortcut reopens the last recording by ID when available, even after a reorder. It starts paused and does not seek to an old time.
 - **Share once** — While a SoundCloud playlist is open, mark one or more tracks. Choose **Share playlist & checkpoints**. This prepares only your marked recordings from this set. Send the invitation to a friend. It opens the web pilot or can be pasted in the native SoundCloud field. Review the displayed source and accept only from someone you trust. Personal marks win over accepted suggestions.
 - **Try a collection** — Go to **Library → Packs → Review example pack**. Approve the 12 recordings. Use **Play included file** for the four Signal Run cues. Return to **Library → SoundCloud → Choose from a profile → Apollo Sounds** for the other 11 recordings. The iPhone needs no file transfer or Music permission for this demonstration.
 - **Larger collections** — On iPhone use **Library → Packs** for one approval across Music, Files and SoundCloud. Each player gets only its own entries. In the standalone SoundCloud page, **Share or add checkpoints** handles SoundCloud rows only. The player checks the recording and length on every play, including across different playlists. The [pack format and test guide](docs/PLAYLISTS.md) includes a demo and optional [iOS Share Sheet](https://support.apple.com/guide/shortcuts/apd163eb9f95/ios) setup.

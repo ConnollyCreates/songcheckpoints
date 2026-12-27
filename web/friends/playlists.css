@@ -145,6 +145,16 @@ dialog .sheet-title{margin-bottom:12px}
 #pack-file,#pack-json,#invite-code,#label{background:#12141a;border-color:#3c414b;font-size:1rem}
 #menu a{font-size:1rem}
 #extraLinks a:hover,b:focus{color:var(--mint)}
+#trackFilters{display:flex;justify-content:space-between;align-items:center;gap:5px;margin:4px 0}
+#trackFilters .plain{font-size:.858rem;min-height:42px;display:flex;gap:6px;align-items:center;padding:6px 10px;color:var(--muted);border-radius:12px}
+#trackFilters svg{width:17px;height:17px}
+#trackFilters #withMarks[aria-pressed="true"]{background:var(--mint);color:var(--deep)}
+#trackFilters #currentTrack{color:var(--mint)}
+#providerNotice{font-size:.87rem;color:var(--orange);text-align:center;margin:6px 0 12px}
+#providerNotice a{display:block;color:var(--mint);padding:9px}
+#player.blocked :is(.timeline,.times,.transport,#drop,#switcher,#activeMarks,#share-set,#retry,#source-link){display:none!important}
+#player.blocked #status{padding:10px;color:var(--orange);font-size:1rem}
+#queueBody .queueRow:disabled{opacity:.7}
 @media (min-width:660px){
  main{padding:20px 32px 38px}
  header.brand{border-bottom:1px solid var(--line);padding-bottom:15px}
@@ -174,6 +184,8 @@ dialog .sheet-title{margin-bottom:12px}
  #player .times{grid-row:6}
  #player .transport{grid-row:7}
  #player #status{grid-row:9}
+ #player #providerNotice{grid-column:1;grid-row:10}
+ #player.blocked #songList{grid-row:1/10}
  #player #queue[hidden]~.now #activeMarks{grid-row:1/9}
 }
 @media (max-width:365px){
