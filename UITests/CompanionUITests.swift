@@ -8,9 +8,18 @@ final class CompanionUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         let follow = app.buttons["followMusic"].firstMatch
-        XCTAssertTrue(follow.waitForExistence(timeout: 25))
+        XCTAssertTrue(follow.waitForExistence(timeout: 45))
+        let canTap = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: follow)
+        XCTAssertEqual(XCTWaiter.wait(for: [canTap], timeout: 35), .completed)
         follow.tap()
-        XCTAssertTrue(app.navigationBars["Follow Music"].waitForExistence(timeout: 10))
+        let sheet = app.navigationBars["Follow Music"].firstMatch
+        // A cold simulator sometimes drops the first tap while the Library
+        // accessibility tree loads. Retry only if Library is still the top view.
+        if !sheet.waitForExistence(timeout: 15),
+           app.navigationBars["Library"].firstMatch.exists, follow.exists && follow.isHittable {
+            follow.tap()
+        }
+        XCTAssertTrue(sheet.waitForExistence(timeout: 25))
         XCTAssertTrue(app.buttons["musicAccess"].exists || app.buttons["refreshMusic"].exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Follow Music"

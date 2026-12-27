@@ -72,10 +72,10 @@ final class SoundCloudInbox: ObservableObject {
 
 struct OpenSoundCloudPlaylistIntent: AppIntent {
     static let title: LocalizedStringResource = "Open SoundCloud in Checkpoints"
-    static let description = IntentDescription("Open a public track or playlist link. Tap a checkpoint to play.")
+    static let description = IntentDescription("Find a public profile or import SoundCloud playlist links, then tap a track to play.")
     static let openAppWhenRun = true
 
-    @Parameter(title: "Track or playlist link")
+    @Parameter(title: "Profile or public links")
     var link: String
 
     @MainActor

@@ -104,6 +104,44 @@ final class SoundCloudTests: XCTestCase {
     }
 
     @MainActor
+    func testSavedPlaylistsPersistAcrossPrivateWebViewsAndNeverOpenAutomatically() async throws {
+        let key = SoundCloudBridge.playlistsKey
+        let previous = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(previous, forKey: key) }
+        let row = #"{"kind":"playlists","id":"654","key":"playlists:654","link":"https://soundcloud.com/field/sets/road","owner":"field","title":"Road <em>mix</em>","author":"Field"}"#
+        UserDefaults.standard.set("[\(row)]", forKey: key)
+        for pass in 0..<2 {
+            let view = SoundCloudBridge.makeView()
+            let bridge = SoundCloudBridge()
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let window = try XCTUnwrap(scene?.windows.first)
+            view.frame = window.bounds
+            window.addSubview(view)
+            bridge.attach(to: view)
+            defer { bridge.detach(); view.removeFromSuperview() }
+            try await until("native playlists") {
+                (try? await self.evaluate(view, "typeof window.checkpointCommand") as? String) == "function"
+            }
+            let count = try await evaluate(view, "document.querySelectorAll('#imports .openSet').length")
+            XCTAssertEqual(count as? Int, pass == 0 ? 1 : 0)
+            let silent = try await evaluate(view, "!document.querySelector('iframe') && document.getElementById('examples').hidden")
+            XCTAssertEqual(silent as? Bool, true)
+            if pass == 0 {
+                let removed = try await evaluate(view, """
+                    (() => {
+                        const node=document.querySelector('#imports .openSet b');
+                        if(!node||node.children.length||node.textContent!=='Road <em>mix</em>')return false;
+                        document.querySelector('#imports .removeList').click();
+                        return true;
+                    })()
+                    """)
+                XCTAssertEqual(removed as? Bool, true)
+                try await until("forget a playlist") { UserDefaults.standard.string(forKey: key) == "[]" }
+            }
+        }
+    }
+
+    @MainActor
     func testShareActionHandsTheLinkToTheBundledPlayerAndRejectsNonPublicInput() async throws {
         let inbox = SoundCloudInbox.shared
         let old = inbox.request

@@ -65,7 +65,8 @@ function go(name){
  window.scrollTo(0,scrollMemory[name]||0)
 }
 for(const page of ['player','library','browse','settings'])$(page+'Tab').onclick=()=>go(page)
-$('home').onclick=$('resume').onclick=()=>go('player')
+$('home').onclick=()=>location.assign('./')
+$('resume').onclick=()=>go('player')
 $('goGuides').onclick=$('returnGuides').onclick=()=>go('browse')
 $('showLibrary').onclick=()=>go('library')
 function sync(){
@@ -349,6 +350,10 @@ function inviteGuide(){
 }
 function invitation(){
  const study=trialOptions(location.hash);if(study){offerTrial(study);return}
+ if(['#files','#preferences','#player'].includes(location.hash)){
+   go({'#files':'library','#preferences':'settings','#player':'player'}[location.hash])
+   history.replaceState({},'',location.pathname+location.search);return
+ }
  if(location.hash==='#results'){feedbackForm();history.replaceState({},'',location.pathname);return}
  if(location.hash.startsWith('#guide=')){inviteGuide();return}
  if(location.hash==='#install'){setup();history.replaceState({},'',location.pathname);return}
@@ -647,7 +652,7 @@ async function offlineSettings(){
  const msg=$('offlineStatus'),saveButton=$('offlineSave'),removeButton=$('offlineRemove')
  const name='sc-offline-1'
  const root=new URL('./',location.href)
- const assets=['./','index.html','app.css','app.js','model.js','demo.json','app.webmanifest','icon-180.png','icon-192.png','icon-512.png','salami.json','night.mp3','coast.mp3','SignalRun.m4a','night.svg','coast.svg','signal.svg']
+ const assets=['./','index.html','listen.html','collections.js','profiles.js','rules.js','sc-track.js','catalog.js','cloud-library.js','cloud.js','player.css','cloud.css','playlists.css','app.css','app.js','model.js','demo.json','app.webmanifest','icon-180.png','icon-192.png','icon-512.png','salami.json','night.mp3','coast.mp3','SignalRun.m4a','night.svg','coast.svg','signal.svg']
  const files=assets.map(f=>new URL(f,root).href)
  if(!('serviceWorker'in navigator)||!('caches'in window)){
  msg.textContent='This browser needs a connection. Try Safari in a regular tab.'
@@ -741,7 +746,7 @@ function settings(){
  }
  }catch{toast('Use a valid Checkpoints export under 5 MB.')}finally{e.target.value=''}
  }
- $('friend').onclick=async()=>{const url=location.origin+location.pathname;if(navigator.share)try{await navigator.share({title:'Try Song Checkpoints',url});return}catch(e){if(e.name==='AbortError')return}
+ $('friend').onclick=async()=>{const url=new URL('./',location.href).href;if(navigator.share)try{await navigator.share({title:'Try Song Checkpoints',url});return}catch(e){if(e.name==='AbortError')return}
  dialog('Invite a friend','<p>Only the app link is included.</p><input id="link" readonly value="'+escape(url)+'">');$('link').select()}
 }
 function download(name,text,type){const href=URL.createObjectURL(new Blob([text],{type})),el=document.createElement('a');el.href=href;el.download=name;document.body.append(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(href),90000)}

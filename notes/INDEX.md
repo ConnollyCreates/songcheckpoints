@@ -1,6 +1,6 @@
 # Notes index
 
-- [Friends pilot](../docs/FRIENDS.md) — iPhone shortcuts, recording guides, independent playback, follow mode, pricing experiments and privacy.
+- [Friends pilot](../docs/FRIENDS.md) — Apple Music selection, public SoundCloud profile and playlist import, song marks, sharing and optional guides.
 
 - [decisions.md](decisions.md) — Product scope, monetization, trigger experiments, and device-validation constraints.
 - [commands.md](commands.md) — Local tests, Swift setup, cloud build/CI commands, and verified outcomes.

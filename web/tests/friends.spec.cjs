@@ -5,7 +5,7 @@ const now=p=>p.locator('audio').evaluate(a=>a.currentTime)
 test.beforeEach(async({page})=>{
   page.errors=[]
   page.on('pageerror',e=>page.errors.push(e.message))
-  await page.goto('/friends/')
+  await page.goto('/friends/listen.html')
   await expect(page.locator('#play')).toBeEnabled()
 })
 test.afterEach(async({page})=>expect(page.errors).toEqual([]))

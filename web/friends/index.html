@@ -1,68 +1,219 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e1015"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="description" content="Save and jump between moments on a recording. Try three originals, your own files or a song guide.">
-<title>Song Checkpoints</title><link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="app.css">
-</head><body>
-<header class="row"><button class="brand" id="home" disabled><svg width="28" height="29" viewBox="0 0 28 29" aria-hidden="true"><path d="M2 13v4m6-10v16m6-20v22m6-16v10m6-6v3" stroke="#cdfa78" stroke-width="3.5" stroke-linecap="round"/></svg>Checkpoints</button>
-<div class="row"><button id="install" disabled class="lite">iPhone setup</button><button id="settingsTab" disabled aria-label="Settings" class="icon" data-icon="settings"></button></div></header>
-<main>
-<section id="player" class="page" inert>
-<div class="deck">
-<div class="record"><img id="cover" src="night.svg" alt="" draggable="false" title="Swipe across the cover to change tracks"><div class="song"><div id="source" class="kicker">ORIGINAL</div><h1 id="title">Night Drive</h1><p id="artist">Checkpoints</p><div class="row tools"><button id="pin" aria-label="Pin track" data-icon="pin"></button><button id="share" aria-label="Share checkpoints" data-icon="share"></button><button id="details" aria-label="Track options" data-icon="more"></button></div></div></div>
-<div class="timeline"><div class="scrub"><canvas id="wave" aria-hidden="true"></canvas><input type="range" name="seek" id="seek" min="0" max="84" value="0" step=".01" aria-label="Track position"></div>
-<div class="times row"><span id="now">0:00</span><span id="section">Intro</span><span id="duration">1:24</span></div></div>
-<div class="transport row">
-<button data-icon="back" id="back" aria-label="Previous track"></button>
-<button data-icon="prev" id="prev" aria-label="Previous checkpoint"></button>
-<button id="play" data-icon="play" aria-label="Play" disabled></button>
-<button data-icon="next" id="next" aria-label="Next checkpoint"></button>
-<button data-icon="skip" id="skip" aria-label="Next track"></button>
-</div>
-<button id="drop" class="big"><i data-icon="mark"></i>Drop checkpoint</button>
-<div id="status" role="status">Play a track and save a moment.</div>
-</div>
-<section class="trackMarks">
-<div class="row sectionTitle"><h2>Checkpoints <small id="amount"></small></h2><button id="manual" class="lite">Add time</button></div>
-<div id="marks"></div>
-<button class="moreLink" id="showLibrary"><span data-icon="library"></span>Browse all tracks</button>
-</section>
-</section>
-<section id="library" class="page" hidden>
-<div class="row sectionTitle"><h1>Library</h1><button class="chip" id="import"><span data-icon="plus"></span>Add audio</button></div>
-<input hidden id="files" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav" multiple>
-<label class="search"><span data-icon="search"></span><input type="search" id="search" placeholder="Search tracks and artists" autocomplete="off"></label>
-<div class="chips" id="filters"><button data-filter="all">All</button><button data-filter="pinned">Pinned</button><button data-filter="marked">Marked</button><button data-filter="files">Files</button><button data-filter="sheets">Guides</button></div>
-<div class="row sectionTitle"><span id="totals" class="muted"></span><button class="lite" id="order">Recently played</button></div>
-<button id="reviewFiles" class="lite" hidden>Review suggested sections for my files</button>
-<div id="jumpList" class="chips" role="group" aria-label="Jump to letter" hidden></div>
-<div id="trackList"></div><button id="moreTracks" class="minor" hidden>Show more tracks</button>
-<p id="libraryInfo" class="note">Import MP3, M4A or WAV files you have rights to use. Your files stay on this device.</p>
-<button class="minor" id="goGuides">Find a song guide</button>
-</section>
-<section id="browse" class="page" hidden>
-<div class="row sectionTitle"><h1>Song guides</h1><button id="custom" class="chip"><span data-icon="plus"></span>New</button></div>
-<p class="intro">Keep listening in your music app. Find a guide or create one to mark the times you love.</p>
-<button id="shortcuts" class="banner"><i data-icon="shortcut"></i><span><b>Try on iPhone</b><small>Apple Music, Spotify and SoundCloud</small></span></button>
-<label class="search"><span data-icon="search"></span><input id="catalogQuery" type="search" placeholder="Search by track or artist" autocomplete="off"></label>
-<div class="row sectionTitle"><h2 id="resultTitle">Suggested moments</h2><span id="catalogCount" class="muted"></span></div>
-<div id="catalog"></div>
-<button class="minor" id="moreSheets">Show more guides</button>
-<p class="note">Section times only. Verify the recording before using a guide. Sourced from <a href="https://github.com/DDMAL/salami-data-public" target="_blank" rel="noopener">SALAMI 2.0</a> · Smith et al. · CC0</p>
-</section>
-<section id="companion" class="page" hidden><button class="lite" id="returnGuides">All guides</button><div id="companionBody"></div></section>
-<section id="settings" class="page" hidden><h1>Settings</h1>
-<div id="preferences"></div>
-<p class="note">This test stores listening data and audio in this browser. There are no accounts, ads, payments or analytics. Share a link only when you want to share your checkpoint labels and times. You can remove saved tracks from track options.</p>
-<p class="note">Version 1 · Friends preview</p>
-</section>
-<noscript>Enable JavaScript to use Checkpoints.</noscript>
-</main>
-<div id="dock"><div class="mini" id="mini" inert hidden><button id="resume"><img alt="" id="artMini"><span id="miniTitle"></span></button><button aria-label="Play or pause" id="miniPlay" data-icon="play"></button><button aria-label="Drop checkpoint" id="miniDrop" data-icon="mark"></button></div>
-<nav inert><button id="playerTab"><span data-icon="disc"></span>Player</button><button id="libraryTab"><span data-icon="library"></span>Library</button><button id="browseTab"><span data-icon="search"></span>Guides</button></nav></div>
-<audio preload="metadata" playsinline></audio>
-<dialog id="sheet"><div class="row sectionTitle"><h2 id="dialogTitle"></h2><button id="doneDialog" data-icon="x" aria-label="Close"></button></div><div id="body"></div></dialog>
-<div id="toast" role="status" hidden></div>
-<script type="module" src="app.js"></script>
-</body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101116">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; script-src 'self' https://w.soundcloud.com/player/api.js; connect-src 'self' https://soundcloud.com/oembed; img-src 'self' https://*.sndcdn.com; style-src 'self' 'unsafe-inline'; frame-src https://w.soundcloud.com">
+  <title>Song Checkpoints</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="player.css">
+  <link rel="stylesheet" href="cloud.css">
+  <script defer src="rules.js"></script>
+  <script defer src="sc-track.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="cloud-library.js"></script>
+  <link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="playlists.css">
+  <script defer src="collections.js"></script>
+  <script defer src="profiles.js"></script>
+  <script defer src="cloud.js"></script>
+</head>
+<body>
+  <svg class="glyphs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M20 4v16" stroke-width="3"/><path d="M3 4.8Q3 3 5 4l12 7q1.5 1 0 2L5 20q-2 1-2-.8Z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4q0-2 2-1l14 8q1.6 1 0 2L7 21q-2 1-2-1Z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="6" d="M7 5v14M17 5v14"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M19 12v9l-7-4-7 4V5a2 2 0 0 1 2-2h6m6-1v6m-3-3h6"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h9m4 0h3"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="m9 15 6-6m-4-3 1.5-1.5a5 5 0 1 1 7 7L18 13m-5 5-1.5 1.5a5 5 0 1 1-7-7L6 11"/></symbol>
+      <symbol id="i-meter" viewBox="0 0 24 24"><path d="M3 10v4M8 5v14m4-17v20m5-15v10m4-7v4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M5 10H4v11h16V10h-1M12 15V2M7 7l5-5 5 5"/></symbol>
+      <symbol id="i-wave" viewBox="0 0 24 24"><path d="M1 11v5m3-7v9m3-12v12m3 0V5a6.4 6.4 0 0 1 9 5 4 4 0 1 1 0 8Z"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6"/></symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6m-6 4h4"/></symbol>
+</defs>
+  </svg>
+  <main>
+    <header class="brand">
+      <a id="back" class="back" href="./" aria-label="Checkpoints playlists"><svg><use href="#i-meter"/></svg>Checkpoints</a>
+      <div class="toplinks">
+        <button id="change" class="chip" hidden><svg><use href="#i-arrow"/></svg>Playlists</button>
+        <button id="utilities" class="round" aria-label="Library and settings"><svg><use href="#i-edit"/></svg></button>
+      </div>
+    </header>
+    <section id="entry">
+      <div class="pltop">
+        <div class="titleRow"><h1>Your playlists</h1><button class="round" id="addMore" aria-label="Add playlists" hidden><svg><use href="#i-plus"/></svg></button></div>
+        <div id="connect">
+          <form id="form">
+            <div class="space-link"><label for="link"><svg><use href="#i-wave"/></svg>SoundCloud</label><button type="button" class="plain" id="paste-open"><svg><use href="#i-paste"/></svg> Paste</button></div>
+            <div class="sourceField"><textarea rows="1" id="link" inputmode="text" enterkeyhint="go" placeholder="@username or playlist link" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" maxlength="75000"></textarea>
+            <button id="open" type="submit" class="primary">Find playlists<svg><use href="#i-forward"/></svg></button></div>
+          </form>
+          <p id="oneLine" class="muted">Find links in a public profile’s bio or paste playlist links.</p>
+        </div>
+        <div class="loadrow"><p id="opening" class="muted" role="status" hidden>Opening SoundCloud…</p><button class="plain" id="abort" hidden>Cancel</button></div>
+        <p id="error" class="caution" role="alert" hidden></p>
+        <a id="expand" class="plain" target="_blank" rel="noopener noreferrer" hidden>Open shared link ↗</a>
+      </div>
+      <section id="chooser" hidden>
+        <div id="identity"><span id="avatar"></span><div><h2 id="profileTitle"></h2><p class="muted" id="profileBy"></p></div><button id="closePicker" aria-label="Close playlist selection" class="round"><svg><use href="#i-x"/></svg></button></div>
+        <p id="profileHelp" class="muted"></p>
+        <div id="extraLinks" hidden><a id="viewSets" target="_blank" rel="noopener noreferrer">View playlists on SoundCloud ↗</a><button type="button" id="addLink" class="plain">Add links</button></div>
+        <div id="choicesTop"><h2 id="whatChoices">Choose playlists</h2><button id="allOptions" class="plain">Select all</button></div>
+        <input id="pickQuery" type="search" placeholder="Filter playlists" aria-label="Filter available playlists" hidden>
+        <div id="choices"></div>
+        <div id="commitBox"><button id="commitPicker" disabled class="primary">Import playlists</button></div>
+      </section>
+      <div id="homeLists">
+        <div id="yourSets" hidden>
+          <div class="listbar"><span class="muted" id="setCount"></span><button id="sendLists" class="plain"><svg><use href="#i-share"/></svg> Share playlists</button></div>
+          <input id="localQuery" type="search" placeholder="Search your playlists" aria-label="Search your playlists" hidden>
+          <div id="imports"></div>
+        </div>
+        <section id="saved" hidden><h2>Marked tracks</h2><div id="recordings"></div></section>
+        <div id="starter">
+          <div class="listbar"><h2 id="starterTitle">Try it first</h2></div>
+          <button id="exampleProfile" class="demoRow" aria-label="Choose from a profile">
+            <span class="art avatarSpace" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="13"/><ellipse cx="24" cy="24" rx="24" ry="6" transform="rotate(-36 24 24)"/><path d="M9 7h6M12 4v6M36 38h5m-2.5-2.5v5"/></svg></span>
+            <span class="rowText"><b>Choose from a profile</b><small>NASA · Two public SoundCloud sets</small></span>
+            <svg class="arrow"><use href="#i-forward"/></svg>
+          </button>
+          <a class="demoRow" aria-label="Play the originals" id="examples" href="listen.html#player"><span class="art mosaic"><img src="night.svg" alt=""><img src="coast.svg" alt=""><img src="signal.svg" alt=""></span>
+            <span class="rowText"><b>Play the originals</b><small>3 tracks · 13 checkpoints</small></span>
+            <svg class="arrow"><use href="#i-play"/></svg></a>
+        </div>
+        <a href="listen.html#files" class="deviceLink"><svg><use href="#i-disc"/></svg> Music files on this device <svg class="arrow"><use href="#i-forward"/></svg></a>
+        <p id="localNote" class="muted">Your library and checkpoints stay in this browser.</p>
+      </div>
+      <div hidden><section id="recent-sets" hidden><div id="sets"></div></section><button id="sample-set">Apollo</button><button id="sample">Launch</button><a id="study-link" hidden></a></div>
+    </section>
+    <section id="player" hidden>
+      <h1 id="listTitle"></h1><div class="track-info"><div><div class="source"><p class="eyebrow">SOUNDCLOUD</p><p id="remote" class="muted" aria-live="polite">Remote jumps · 0</p></div><h2 id="track-title"></h2><p id="artist" class="muted"></p></div>
+        <a id="source-link" class="round" title="Open on SoundCloud" aria-label="Open on SoundCloud" target="_blank" rel="noopener noreferrer">↗</a>
+      </div>
+      <div id="queue" hidden>
+        <button id="prev-song" aria-label="Previous song"><svg><use href="#i-arrow"/></svg></button>
+        <label><span id="queue-label"></span><select id="song-picker" aria-label="Choose song"></select></label>
+        <button id="next-song" aria-label="Next song"><svg class="reverse"><use href="#i-arrow"/></svg></button>
+      </div>
+      <section class="now">
+      <div id="widget"></div>
+      <div id="controls">
+        <div class="timeline"><div id="rail"><div id="fill"></div><div id="ticks"></div></div><input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Playback position"></div>
+        <div class="times"><span id="time">0:00.0</span><span id="now-cue">Intro</span><span id="total">–:––</span></div>
+        <div class="transport">
+          <button id="previous" aria-label="Previous checkpoint"><svg class="reverse"><use href="#i-next"/></svg><span>Previous</span></button>
+          <button id="play" aria-label="Play"><svg><use id="play-icon" href="#i-play"/></svg></button>
+          <button id="next" aria-label="Next checkpoint"><svg><use href="#i-next"/></svg><span>Next</span></button>
+        </div>
+        <button id="drop" class="primary" disabled><svg><use href="#i-flag"/></svg>Drop checkpoint</button>
+        <p id="status" role="status"></p>
+        <div id="switcher" hidden><button id="queueMode">Tracks</button><button id="marksMode">Checkpoints</button></div>
+        <section id="songList" hidden>
+          <input id="queueQuery" type="search" placeholder="Find a track or artist" aria-label="Find a track or artist" hidden>
+          <div id="queueBody"></div>
+          <button id="moreRows" class="plain" hidden>Show more tracks</button>
+        </section>
+        <section id="activeMarks">
+        <div class="marks-head"><h2>Checkpoints <span id="count"></span></h2><button id="tips">Help</button></div>
+        <div class="byline"><p id="source-info" role="status"></p><button id="toggle-suggestions" class="plain" hidden>Hide</button></div>
+        <div id="marks"></div><p class="muted foot" id="hint"></p>
+        </section>
+        <button class="secondary" id="share-set" hidden>Share playlist &amp; checkpoints</button>
+        <button class="plain" id="retry" hidden>Reload this track</button>
+      </div>
+      </section>
+    </section>
+    <p class="caution" id="storage" hidden></p>
+  </main>
+  <dialog id="invite" aria-labelledby="invite-title"><div class="sheet">
+    <div class="sheet-title"><h2 id="invite-title">Share this playlist</h2><button class="plain" id="close-invite">Done</button></div>
+    <p id="invite-summary" role="status"></p>
+    <p class="muted" id="invite-note"></p>
+    <textarea id="invite-code" rows="3" readonly aria-label="Playlist invitation"></textarea>
+    <button id="copy-invite" class="primary">Copy invitation</button>
+  </div></dialog>
+  <dialog id="incoming" aria-labelledby="incoming-title"><div class="sheet">
+    <h2 id="incoming-title">Playlist with checkpoints</h2>
+    <p id="incoming-summary"></p><p id="incoming-link" class="muted"></p>
+    <p class="muted">Unverified sender. Only accept packs you trust. Updates can replace shared cues for these songs. Your personal edits stay private.</p>
+    <button id="receive" class="primary">Add and open playlist</button>
+    <button id="decline" class="plain">Cancel</button>
+  </div></dialog>
+  <dialog id="confirm" aria-labelledby="question"><div class="sheet">
+    <h2 id="question">Forget this track?</h2>
+    <p id="forget-title"></p>
+    <p class="muted">This removes all its checkpoints from this device.</p>
+    <button class="danger" id="forget">Forget track</button>
+    <button class="secondary" id="keep">Keep track</button>
+  </div></dialog>
+  <dialog id="edit" aria-labelledby="editTitle"><div class="sheet">
+    <div class="sheet-title"><button class="plain" id="cancel">Cancel</button><h2 id="editTitle">Edit cue</h2><button class="plain" id="save">Save</button></div>
+    <output id="edit-time"></output>
+    <div class="nudges"><button data-by="-1">−1s</button><button data-by="-.1">−0.1s</button><button data-by=".1">+0.1s</button><button data-by="1">+1s</button></div>
+    <button id="preview" class="secondary">Preview with 2s lead-in</button>
+    <label for="label" class="field">Label</label>
+    <input id="label" maxlength="70" type="text" autocomplete="off" placeholder="Chorus, first drop…">
+    <button id="move" class="plain">Use current position</button>
+    <p id="conflict" class="caution" hidden>Another checkpoint is already here.</p>
+    <button class="danger" id="remove">Delete checkpoint</button>
+  </div></dialog>
+  <dialog id="help" aria-labelledby="helpTitle"><div class="sheet">
+    <div class="sheet-title"><h2 id="helpTitle">Using SoundCloud</h2><button class="plain" id="close-help">Done</button></div>
+    <p>Tap Play to begin. If iPhone asks, tap <strong>Listen in browser</strong> inside the SoundCloud player. Some recordings are previews or can’t be embedded.</p>
+    <p>Tap Drop checkpoint to mark the current time. During playback the marker is placed 0.3 seconds earlier. Tap a row to jump to it, or its sliders to edit it. If Safari selects the time and stays paused, tap Play to start there.</p>
+    <p>Next goes to the next checkpoint, then to the next song in a playlist. On a single track it wraps to the beginning. Without cues it skips 15 seconds. The arrows above the player change songs. The last recording is remembered when you return.</p>
+    <p>Shared marks appear only when a pack or example matches this recording. Editing makes a personal copy. Hide turns them off for this recording. Your own marks are never replaced by a pack.</p>
+    <p>While parked, keep this screen open and try your wheel. The remote count shows jumps that reached this player. If the phone routes buttons elsewhere, use the on-screen controls.</p>
+  </div></dialog>
+<dialog id="menu" aria-labelledby="menuName"><div class="sheet">
+    <div class="sheet-title"><h2 id="menuName">Library</h2><button id="menuDone" class="plain">Done</button></div>
+    <a href="listen.html#files">Music on this device <span>›</span></a>
+    <a href="listen.html#guides">Manual song guides <span>›</span></a>
+    <a href="listen.html#preferences">Settings and backups <span>›</span></a>
+    <a href="listen.html#install">iPhone Shortcuts <span>›</span></a>
+    <details id="musicInfo"><summary>Apple Music and Spotify</summary>
+      <p>The native iPhone build can read playlists in your Apple Music library with your permission. Choose Apple Music in the app, select playlists, then tap Import.</p>
+      <p>Spotify sign-in and Apple Music account access are unavailable in this browser. The manual guides are optional for these services.</p>
+    </details>
+    <details id="pack-tools">
+        <summary>Share or add checkpoints</summary>
+        <p class="muted" id="pack-active"></p>
+        <p class="muted">Paste a pack from someone you trust, or open a JSON file. Review it here before adding it. Your edits always take priority.</p>
+        <input type="file" id="pack-file" accept=".json,application/json" aria-label="Choose checkpoint pack">
+        <textarea id="pack-json" rows="3" placeholder="Paste a checkpoint pack" aria-label="Checkpoint pack" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="500001"></textarea>
+        <button class="secondary" id="review-pack">Review pack</button>
+        <p id="pack-summary" role="status"></p>
+        <button class="primary" id="accept-pack" hidden>Add checkpoints</button>
+        <button class="plain" id="clear-pack" hidden>Remove added checkpoints</button>
+        <h2>Make a pack</h2>
+        <p class="muted">Includes times, labels and recording IDs for your marked SoundCloud tracks with a known length. No audio, history or playlist links. Reopen older marks to include them.</p>
+        <button class="secondary" id="export-pack">Prepare my checkpoints</button>
+        <button class="primary" id="copy-pack" hidden>Copy pack</button>
+        <a class="plain" id="download-pack" hidden download="My-Checkpoints.json">Save JSON file</a>
+      </details>
+
+    <details><summary>Playback and privacy</summary>
+      <p>Searching or opening a public link contacts SoundCloud. Its official player controls availability, previews and ads. A profile lookup can show its public uploads, known playlists and links the profile lists in its bio. It can’t list private or unlinked sets.</p>
+      <p>Imported playlists and checkpoints stay on this device. Removing a playlist keeps song marks. Check your labels before sharing. The public example uses historic NASA speech and has no NASA endorsement.</p>
+      <a href="https://soundcloud.com/pages/privacy" target="_blank" rel="noopener noreferrer">SoundCloud privacy ↗</a>
+    </details>
+  </div></dialog>
+  <dialog id="batchShare" aria-labelledby="shareListsHeading"><div class="sheet">
+    <div class="sheet-title"><h2 id="shareListsHeading">Share playlists</h2><button id="shareDone" class="plain">Done</button></div>
+    <p>Select the public playlists your friend can choose from. This link includes only the public addresses. Use Share playlist &amp; checkpoints inside a playlist to include marks.</p>
+    <div id="batchOptions"></div>
+    <button id="sendSelected" class="primary">Share link</button>
+    <textarea id="outCode" readonly hidden rows="2" aria-label="Shared playlists link"></textarea><p id="sentInfo" class="muted" role="status"></p>
+  </div></dialog>
+  <div id="flash" hidden role="status"><span></span><button class="plain" id="undo" hidden>Undo</button></div>
+</body>
+</html>

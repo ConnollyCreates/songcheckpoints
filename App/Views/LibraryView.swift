@@ -57,7 +57,7 @@ struct LibraryView: View {
                                     .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("SoundCloud").font(.headline).foregroundStyle(.primary)
-                                    Text("Open a public playlist or track").font(.subheadline).foregroundStyle(.secondary)
+                                    Text("Find a profile or paste playlist links").font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)

@@ -11,15 +11,26 @@ final class FriendsSafariTests: XCTestCase {
         safari.open(try XCTUnwrap(URL(string: "http://127.0.0.1:48227/friends/")))
         defer { safari.terminate() }
         let web = safari.webViews.firstMatch
+        let start = web.links["Play the originals"].firstMatch
         let drop = web.buttons["Drop checkpoint"].firstMatch
         for _ in 0..<3 {
-            if drop.waitForExistence(timeout: 6) { break }
+            if start.waitForExistence(timeout: 6) { break }
             let welcome = safari.buttons.matching(
                 NSPredicate(format: "label IN {'Continue','Not Now','No Thanks'}")
             ).firstMatch
             if welcome.exists && welcome.isHittable { welcome.tap() }
         }
-        guard drop.waitForExistence(timeout: 20) else {
+        guard start.waitForExistence(timeout: 25) else {
+            print(safari.debugDescription)
+            return XCTFail("Safari did not load the playlist home page")
+        }
+        dismissSafariTip(safari, web: web)
+        start.tap()
+        if !drop.waitForExistence(timeout: 10), start.exists && start.isHittable {
+            dismissSafariTip(safari, web: web)
+            start.tap()
+        }
+        guard drop.waitForExistence(timeout: 25) else {
             print(safari.debugDescription)
             return XCTFail("Safari did not load the friends player")
         }

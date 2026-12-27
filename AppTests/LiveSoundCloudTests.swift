@@ -10,6 +10,10 @@ import MediaPlayer
 final class LiveSoundCloudTests: XCTestCase {
     @MainActor
     func testSetSwitchUsesTheNextRecordingsCues() async throws {
+        let playlists = SoundCloudBridge.playlistsKey
+        let savedRows = UserDefaults.standard.string(forKey: playlists)
+        UserDefaults.standard.set("[]", forKey: playlists)
+        defer { UserDefaults.standard.set(savedRows, forKey: playlists) }
         let key = SoundCloudBridge.collectionKey
         let backup = UserDefaults.standard.string(forKey: key)
         UserDefaults.standard.removeObject(forKey: key)
@@ -29,7 +33,19 @@ final class LiveSoundCloudTests: XCTestCase {
         }
         let opened = try await run(view, """
             const get=id=>document.getElementById(id);
-            get('sample-set').click();
+            get('exampleProfile').click();
+            const find=id=>document.querySelector('#choices [data-key="playlists:'+id+'"]');
+            for(let i=0;i<280;i++){
+              if(find('55323442')&&find('55323699'))break;
+              if(!get('error').hidden)return get('error').textContent;
+              await new Promise(r=>setTimeout(r,100));
+            }
+            if(!find('55323442')||!find('55323699'))return 'No NASA playlist choices';
+            find('55323442').click();
+            find('55323699').click();
+            get('commitPicker').click();
+            if(document.querySelectorAll('#imports .openSet').length!==2)return 'Both sets must be available';
+            document.querySelector('#imports [data-key="playlists:55323442"]').click();
             for(let i=0;i<330;i++){
               if(!get('drop').disabled && get('marks').textContent.includes('Goodnight'))return 'ready';
               if(!get('error').hidden)return get('error').textContent;
@@ -38,6 +54,9 @@ final class LiveSoundCloudTests: XCTestCase {
             return get('track-title').textContent+' '+get('source-info').textContent;
             """)
         guard opened == "ready" else { return XCTFail("Apollo set unavailable. \(opened)") }
+        let chosen = UserDefaults.standard.string(forKey: playlists) ?? ""
+        XCTAssertTrue(chosen.contains("55323442") && chosen.contains("55323699"))
+        print("SOUNDCLOUD: Official profile metadata, selected and imported both public sets")
         let jumped = try await run(view, """
             const get=id=>document.getElementById(id);
             get('next-song').click();

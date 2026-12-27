@@ -1,5 +1,10 @@
 # Decisions
 
+- The iPhone app and the web pilot share web/friends for SoundCloud. Keep the legacy standalone harness for independent playback checks.
+- The public pilot can import available public playlist links. A public profile supplies saved playlists, bio links and a separate uploads row. The two NASA examples are curated. No SoundCloud account enumeration, account tokens, ad avoidance or subscription entitlements.
+- Keep personal marks tied to the recording across playlist reorder, alias and removal. A different version or a preview never inherits marks from a full-length recording. Confirm the widget's current recording again when saving.
+- Persist selected SoundCloud links in a separate native defaults entry. WKWebView uses a nonpersistent data store. Share links open the public pilot and carry data after the URL fragment separator.
+
 - Apple Music comes first, using MediaPlayer's `applicationQueuePlayer` for the current library-based test harness.
 - Spotify comes later and requires a separate decision from JGC before implementation.
 - No auto-jump mode: the user stays in control of every skip.

@@ -12,8 +12,9 @@ final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
     static private(set) weak var active: SoundCloudBridge?
     static let collectionKey = "soundcloud.collection.v1"
     static let savedKey = "soundcloud.cues.v1"
+    static let playlistsKey = "soundcloud.playlists.v1"
     private static let handler = "checkpointHost"
-    private let page = Bundle.main.url(forResource: "soundcloud", withExtension: "html")
+    private let page = Bundle.main.url(forResource: "index", withExtension: "html")
     private weak var browser: WKWebView?
     private var playing = false
     private var ownsCommands = false
@@ -53,6 +54,14 @@ final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
         let literal = (try? JSONEncoder().encode(saved)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"{}\""
         controller.addUserScript(WKUserScript(source: "window.checkpointSaved = \(literal);",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // The widget runs in a non-persistent data store. Only the user's
+        // explicit playlist choices cross from the local page to the app.
+        if let rows = UserDefaults.standard.string(forKey: Self.playlistsKey),
+           let bytes = try? JSONEncoder().encode(rows),
+           let literal = String(data: bytes, encoding: .utf8) {
+            controller.addUserScript(WKUserScript(source: "window.checkpointPlaylists = \(literal);",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         if let incomingLink, let bytes = try? JSONEncoder().encode(incomingLink),
            let literal = String(data: bytes, encoding: .utf8) {
             controller.addUserScript(WKUserScript(source: "window.checkpointIncoming = \(literal);",
@@ -106,6 +115,22 @@ final class SoundCloudBridge: NSObject, WKScriptMessageHandler, WKNavigationDele
             release()
             onExit?()
         case "closed": release()
+        case "playlists":
+            guard let data = body["data"] as? String, data.utf8.count <= SoundCloudPackStorage.maxBytes,
+                  let rows = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [[String: Any]],
+                  rows.allSatisfy({ row in
+                      guard let kind = row["kind"] as? String, ["users", "tracks", "playlists"].contains(kind),
+                            let id = row["id"] as? String, id.range(of: "^[1-9][0-9]{0,19}$", options: .regularExpression) != nil,
+                            let raw = row["link"] as? String, let url = URLComponents(string: raw),
+                            let host = url.host, ["soundcloud.com", "on.soundcloud.com", "soundcloud.app.goo.gl"].contains(host),
+                            url.scheme == "https", url.user == nil, url.password == nil,
+                            url.query == nil, url.fragment == nil, url.port == nil else { return false }
+                      return row["key"] as? String == kind + ":" + id
+                  }) else {
+                browser.evaluateJavaScript("window.checkpointStorageFailure?.()")
+                return
+            }
+            UserDefaults.standard.set(data, forKey: Self.playlistsKey)
         case "marks", "collection":
             guard let data = body["data"] as? String, data.utf8.count <= SoundCloudPackStorage.maxBytes,
                   let object = try? JSONSerialization.jsonObject(with: Data(data.utf8)),

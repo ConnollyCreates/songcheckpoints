@@ -1,5 +1,9 @@
 # Commands and verification
 
+- Run `node --test web/tests/collections.test.cjs` from the root and `npx playwright test -c tests/playwright.config.cjs playlists.spec.cjs` from web/ for the overlap, reorder, preview, replacement and track-change cases.
+- The optional live SoundCloud simulator test imports Apollo and Mercury through the NASA profile and measures an actual seek on track two. The public site uses the same picker as the bridge. Physical Music access and car commands still need the phone.
+- Windows WebKit can skip tracks that play in Chromium. Verify the exact ID and playhead with the official widget and recheck on the iOS simulator. Never use a moving slider alone as proof of playback.
+
 - Run the Swift package tests for PlaylistShelf and PlaylistStart. PlaylistPickerUITests exercises selection and cancellation on the simulator with a debug-only in-memory fixture. Verify Music permissions, real playlist availability and playback on a signed iPhone.
 
 Run repository commands from the repo root. Replace `<branch>` and `<run-id>` with the task branch and the matching commit's run ID.
