@@ -5,6 +5,7 @@ enum AppTab: Hashable {
 }
 
 struct RootView: View {
+    @EnvironmentObject private var player: PlayerService
     @ObservedObject private var soundCloud = SoundCloudInbox.shared
     @State private var tab: AppTab = .library
 
@@ -27,6 +28,9 @@ struct RootView: View {
                 .tag(AppTab.nowPlaying)
 
             LibraryView(onStartPlayback: { tab = .nowPlaying })
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if player.currentSong != nil { MiniPlayer { tab = .nowPlaying } }
+                }
                 .tabItem { Label("Library", systemImage: "music.note.list") }
                 .tag(AppTab.library)
 

@@ -40,3 +40,10 @@
 - Follow Music uses the system player without replacing the queue. Require a matching identifiable playing song at the moment of each explicit user command.
 - Test generic iOS Seek independently on each full track. The web timer is manual, never observes another player and needs a new reference time after interruptions. No provider account is connected.
 - Optional survey answers and calendar reminders are local. A weekly native reminder is off by default. One, two and unlimited local marks are research options with no billing. Keep external guide marks free.
+
+## Player redesign
+
+- A song is drawn as colored sections split at its checkpoints, in the player, the mini player and every library row.
+- `PlayerService.position` is not published. Anything that moves reads `livePosition` inside a `TimelineView`, so screens redraw on real changes and not five times a second.
+- Drive mode replaces the large controls and keeps their identifiers (`Large controls`, `Done`, `jumpForward`, `jumpBack`, `playPause`), so the UI tests cover it unchanged.
+- The first-run demo and the one-time unlock from the design prototype are not included. Billing stays out until JGC decides.

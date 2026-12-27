@@ -213,9 +213,9 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var musicRows: some View {
-        let counts = checkpointCounts
+        let saved = savedMoments
         if scope == .songs {
-            let matches = filteredMusic(counts)
+            let matches = filteredMusic(saved)
             HStack {
                 Button(markedOnly ? "Marked only" : "All songs") { markedOnly.toggle() }
                 Spacer()
@@ -230,9 +230,8 @@ struct LibraryView: View {
                     start(matches.map(PlaybackSong.music), at: index)
                 } label: {
                     let key = LibraryAccess.key(for: item)
-                    let personal = counts[key] ?? 0
-                    let shared = shelf.entry(key: key, seconds: item.playbackDuration)?.points.count
-                    SongRow(song: .music(item), count: personal > 0 ? personal : (shared ?? 0))
+                    SongRow(song: .music(item),
+                            times: shelf.moments(key: key, seconds: item.playbackDuration, personal: saved[key]))
                 }
                 .foregroundStyle(.primary)
             }
@@ -250,7 +249,7 @@ struct LibraryView: View {
             }
             ForEach(matches) { choice in
                 NavigationLink {
-                    MusicPlaylistDetail(choice: choice, counts: checkpointCounts) { request in
+                    MusicPlaylistDetail(choice: choice, saved: saved) { request in
                         openPlaylist(choice.id, selection: request)
                     }
                 } label: {
@@ -282,7 +281,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var fileRows: some View {
-        let counts = checkpointCounts
+        let saved = savedMoments
         let durations = Dictionary(tracks.map { ($0.key, $0.duration) }, uniquingKeysWith: max)
         let visible = files.filter { matchesSearch($0.title, "") }
         importButton
@@ -290,9 +289,9 @@ struct LibraryView: View {
             Button {
                 start(visible.map(PlaybackSong.file), at: index)
             } label: {
-                let personal = counts[file.key] ?? 0
-                let shared = shelf.entry(key: file.key, seconds: durations[file.key] ?? 0)?.points.count
-                SongRow(song: .file(file), count: personal > 0 ? personal : (shared ?? 0))
+                let seconds = durations[file.key] ?? 0
+                SongRow(title: file.title, artist: PlaybackSong.file(file).artist, duration: seconds,
+                        times: shelf.moments(key: file.key, seconds: seconds, personal: saved[file.key]))
             }
             .foregroundStyle(.primary)
             .swipeActions(allowsFullSwipe: false) {
@@ -309,26 +308,27 @@ struct LibraryView: View {
         }
         ForEach(saved) { track in
             Button { startSaved(track, in: saved) } label: {
-                SongRow(title: track.title, artist: track.artist, count: track.checkpoints?.count ?? 0)
+                SongRow(title: track.title, artist: track.artist, duration: track.duration,
+                        times: track.sortedCheckpoints.map(\.time))
             }
             .foregroundStyle(.primary)
         }
     }
 
-    private var checkpointCounts: [String: Int] {
-        Dictionary(tracks.map { ($0.key, $0.checkpoints?.count ?? 0) }, uniquingKeysWith: +)
+    private var savedMoments: [String: [Double]] {
+        Dictionary(tracks.map { ($0.key, $0.sortedCheckpoints.map(\.time)) }, uniquingKeysWith: +)
     }
 
     private func matchesSearch(_ title: String, _ artist: String) -> Bool {
         search.isEmpty || title.localizedStandardContains(search) || artist.localizedStandardContains(search)
     }
 
-    private func filteredMusic(_ counts: [String:Int]) -> [MPMediaItem] {
+    private func filteredMusic(_ saved: [String: [Double]]) -> [MPMediaItem] {
         let result = songs.filter { item in
             guard matchesSearch(item.title ?? "", item.artist ?? "") else { return false }
             guard markedOnly else { return true }
             let key = LibraryAccess.key(for: item)
-            return (counts[key] ?? 0) > 0 || shelf.entry(key: key, seconds: item.playbackDuration) != nil
+            return !shelf.moments(key: key, seconds: item.playbackDuration, personal: saved[key]).isEmpty
         }
         guard sortTitle else { return result }
         return result.sorted { ($0.title ?? "").localizedStandardCompare($1.title ?? "") == .orderedAscending }
@@ -447,33 +447,40 @@ struct LibraryView: View {
     }
 }
 
+/// A song with its checkpoints drawn as a strip, so you can recognize it by shape.
 struct SongRow: View {
     let title: String
     let artist: String
-    let count: Int
+    let duration: Double
+    let times: [Double]
 
-    init(song: PlaybackSong, count: Int) {
-        self.init(title: song.title, artist: song.artist, count: count)
+    init(song: PlaybackSong, times: [Double]) {
+        self.init(title: song.title, artist: song.artist, duration: song.duration, times: times)
     }
 
-    init(title: String, artist: String, count: Int) {
+    init(title: String, artist: String, duration: Double, times: [Double]) {
         self.title = title
         self.artist = artist
-        self.count = count
+        self.duration = duration
+        self.times = times
     }
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body.weight(.medium)).lineLimit(1)
-                Text(artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.headline.weight(.bold)).lineLimit(1)
+                Spacer()
+                if !times.isEmpty {
+                    Text("\(times.count) \(times.count == 1 ? "moment" : "moments")")
+                        .font(.footnote).foregroundStyle(.secondary).fixedSize()
+                }
             }
-            Spacer()
-            if count > 0 {
-                Label("\(count)", systemImage: "bookmark.fill")
-                    .font(.caption.weight(.medium)).foregroundStyle(.tint)
+            Text(artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            if !times.isEmpty {
+                MomentStrip(sections: SongMap.sections(times: times, duration: duration))
+                    .frame(height: 12)
+                    .padding(.top, 6)
             }
-            Image(systemName: "play.fill").font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())

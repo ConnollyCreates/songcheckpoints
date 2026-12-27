@@ -25,6 +25,12 @@ final class RecordingShelf: ObservableObject {
         snapshot = saved
     }
 
+    /// Times to draw for a recording. Personal checkpoints win over shared ones.
+    func moments(key: String, seconds: Double, personal: [Double]?) -> [Double] {
+        if let personal, !personal.isEmpty { return personal.sorted() }
+        return entry(key: key, seconds: seconds)?.points.map(\.time) ?? []
+    }
+
     func restore(_ value: Snapshot) {
         guard let data = try? JSONEncoder().encode(value) else { return }
         UserDefaults.standard.set(data, forKey: Self.storage)

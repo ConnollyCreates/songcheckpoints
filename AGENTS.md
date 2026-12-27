@@ -6,9 +6,10 @@ Swift/SwiftUI iOS 17+ app: save song moments and jump between them using steerin
 
 - Read the assigned task, its comments, and `notes/INDEX.md` first; open other files only as needed. Keep this file and `CLAUDE.md` identical.
 - `App/Player/`: MediaPlayer `applicationQueuePlayer`, trigger handling, and Siri App Shortcuts.
-- `App/Views/`: SwiftUI screens, checkpoint editing, settings, and Test Log.
+- `App/Views/`: SwiftUI screens: Now Playing (`SectionStack`), Drive mode, checkpoint editing, library, settings, and Test Log.
+- `App/Design/`: `Theme` and the song strip. Section colors come from `Theme.color(index)`; do not hard-code them in a view.
 - `App/Support/`: SwiftData persistence, library access, settings, and diagnostics.
-- `Packages/CheckpointCore/`: Linux-compatible Swift package; JumpEngine, PressPredictor, SkipDetector, TimeFormat, and unit tests.
+- `Packages/CheckpointCore/`: Linux-compatible Swift package; JumpEngine, PressPredictor, SkipDetector, SongMap, TimeFormat, and unit tests.
 - `project.yml`: XcodeGen spec; generated Xcode project and build outputs are ignored.
 - `.github/workflows/build.yml`: cloud tests/build; `docs/TEST_PLAN.md`: 30-minute parked-car test; `README.md`: installation and usage.
 

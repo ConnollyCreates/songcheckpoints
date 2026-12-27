@@ -1,355 +1,199 @@
 import SwiftUI
 import CheckpointCore
 
+/// The song is the screen: one colored section per checkpoint, with the one playing now opened up.
 struct NowPlayingView: View {
     @EnvironmentObject private var player: PlayerService
     @State private var editing: CheckpointRecord?
-    @State private var expanded = false
+    @State private var isDriving = false
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let song = player.currentSong {
-                    content(for: song)
-                } else {
-                    ContentUnavailableView {
-                        Label("Nothing playing", systemImage: "music.note")
-                    } description: {
-                        Text("Choose a song in Library or play the offline wheel test.")
-                    } actions: {
-                        Button("Play wheel test") { player.playDemo() }.buttonStyle(.borderedProminent)
-                    }
+        Group {
+            if let song = player.currentSong {
+                content(for: song)
+            } else {
+                ContentUnavailableView {
+                    Label("Nothing playing", systemImage: "music.note")
+                } description: {
+                    Text("Choose a song in Library or play the offline wheel test.")
+                } actions: {
+                    Button("Play wheel test") { player.playDemo() }.buttonStyle(.borderedProminent)
                 }
             }
-            .navigationTitle("Now Playing")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if player.currentSong != nil {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { expanded = true } label: {
-                            Label("Large controls", systemImage: "arrow.up.left.and.arrow.down.right")
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            if player.currentSong?.isDemo == true {
-                                Button("Restore test cues") { player.restoreDemoCues() }
-                            } else {
-                                Button("Play wheel test") { player.playDemo() }
-                            }
-                            Button("End session", role: .destructive) { player.stopSession() }
-                        } label: {
-                            Label("Playback options", systemImage: "ellipsis.circle")
-                        }
-                    }
-                }
-            }
-            .sheet(item: $editing) { checkpoint in
-                CheckpointEditorView(checkpoint: checkpoint)
-            }
-            .fullScreenCover(isPresented: $expanded) {
-                LargeControlsView()
-            }
-            .onChange(of: player.currentTrack?.key) { editing = nil }
         }
+        .sheet(item: $editing) { checkpoint in
+            CheckpointEditorView(checkpoint: checkpoint, colorIndex: index(of: checkpoint))
+        }
+        .fullScreenCover(isPresented: $isDriving) { DriveView() }
+        .onChange(of: player.currentTrack?.key) { editing = nil }
+        // Drive mode covers this view and plays its own.
+        .sensoryFeedback(trigger: player.jumpCount) { _, _ in isDriving ? nil : .impact(weight: .medium) }
+        .sensoryFeedback(trigger: player.markCount) { _, _ in isDriving ? nil : .success }
+    }
+
+    private func index(of checkpoint: CheckpointRecord) -> Int {
+        player.checkpointRecords.firstIndex { $0 === checkpoint } ?? 0
     }
 
     private func content(for song: PlaybackSong) -> some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Label(player.engineLabel, systemImage: player.isDirect ? "waveform" : "music.note")
-                        Spacer()
-                        Text(player.output)
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(song.title).font(.title.bold()).lineLimit(2)
-                        Text(song.isDemo ? "Wheel test · Repeats" : song.artist)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        if player.session.count > 1 {
-                            Text("Song \(player.sessionIndex + 1) of \(player.session.count)")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    ScrubTimeline()
-                    PlaybackButtons()
-                    Button {
-                        player.dropCheckpoint(source: .app)
-                    } label: {
-                        Label("Drop Checkpoint", systemImage: "bookmark.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("drop")
-                    .disabled(!player.canControl)
-                    if let problem = player.problem {
-                        Text(problem).font(.subheadline).foregroundStyle(.red)
-                        HStack {
-                            Button("Try again") { player.retry() }
-                            if !song.isDemo { Button("Play wheel test") { player.playDemo() } }
-                        }
-                        .buttonStyle(.bordered)
-                    } else {
-                        HStack(spacing: 8) {
-                            if player.isLoading {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Image(systemName: "steeringwheel").foregroundStyle(.tint)
-                            }
-                            Text(player.lastAction).font(.footnote.weight(.medium)).monospacedDigit()
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: 22, alignment: .leading)
-                    }
-                }
-                .padding(.vertical, 6)
-            } footer: {
-                if let hint = player.queueHint {
-                    Text(hint)
-                    if player.canRetryMusicQueue {
-                        Button("Retry with Apple Music IDs") { player.retryMusicQueue() }
-                            .buttonStyle(.bordered)
-                    }
-                } else if !player.isDirect {
-                    Text("Keep Checkpoints open for Apple Music. Use the expand button to keep the screen awake during a parked test.")
-                }
-            }
-
-            Section {
-                if let name = player.sharedFrom {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Shared · \(name)", systemImage: "person.2").font(.subheadline)
-                        HStack {
-                            Button("Keep my own copy") { player.keepShared() }
-                            Spacer()
-                            Button("Hide") { player.hideShared() }
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                } else if player.sharedHidden {
-                    Button("Show shared checkpoints") { player.showShared() }
-                }
-                if player.checkpointRecords.isEmpty {
-                    Text("Tap Drop Checkpoint at a moment you want to replay. Until then, Next skips \(Int(AppSettings.skipInterval)) seconds.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(player.checkpointRecords.enumerated()), id: \.element.id) { index, point in
-                        HStack(spacing: 10) {
-                            Button {
-                                player.preview(at: point.time, leadIn: 0)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "play.fill").font(.caption).foregroundStyle(.tint)
-                                    Text(TimeFormat.string(point.time)).monospacedDigit().fontWeight(.medium)
-                                    Text(point.label.isEmpty ? "Checkpoint \(index + 1)" : point.label)
-                                        .lineLimit(1)
-                                        .foregroundStyle(.secondary)
-                                    Spacer(minLength: 0)
-                                }
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .foregroundStyle(.primary)
-                            .disabled(!player.canControl)
-                            .accessibilityLabel("Play \(point.label) at \(TimeFormat.string(point.time))")
-                            .accessibilityIdentifier("cue\(index)")
-                            if player.sharedFrom == nil {
-                                Button { editing = point } label: {
-                                    Image(systemName: "slider.horizontal.3")
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .accessibilityLabel("Edit \(point.label.isEmpty ? "checkpoint \(index + 1)" : point.label)")
-                                .accessibilityIdentifier("editPoint\(index)")
-                            }
-                        }
-                        .buttonStyle(.borderless)
-                        .deleteDisabled(player.sharedFrom != nil)
-                        .listRowInsets(.init(top: 2, leading: 16, bottom: 2, trailing: 6))
-                    }
-                    .onDelete(perform: deleteCheckpoints)
-                }
-            } header: {
-                HStack {
-                    Text("Checkpoints")
-                    Spacer()
-                    Text("\(player.checkpointRecords.count)").monospacedDigit()
-                }
-            } footer: {
-                if player.sharedFrom != nil {
-                    Text("Tap a row to jump. Keep a copy or drop a new cue to make your own version.")
-                } else if !player.checkpointRecords.isEmpty {
-                    Text("Tap a row to play. Use the sliders to edit or swipe left to delete.")
-                }
-            }
-            Section("Wheel & remote") {
-                LabeledContent("Jumps received", value: "\(player.remoteCount)")
-                if let event = player.lastTrigger {
-                    Text(event).font(.footnote.monospacedDigit())
-                } else {
-                    Text("While parked, try Next on the lock screen, then on the wheel. The Test Log records what reaches the app.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .listSectionSpacing(14)
-    }
-
-    private func deleteCheckpoints(at offsets: IndexSet) {
-        guard player.sharedFrom == nil else { return }
-        let doomed = offsets.compactMap { player.checkpointRecords.indices.contains($0) ? player.checkpointRecords[$0] : nil }
-        for point in doomed { CheckpointStore.delete(point) }
-        player.reloadCheckpoints()
-    }
-}
-
-struct ScrubTimeline: View {
-    @EnvironmentObject private var player: PlayerService
-    @State private var preview: Double?
-    private var value: Double { preview ?? player.position }
-    private var total: Double { max(1, player.duration) }
-
-    var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { geometry in
-                let width = geometry.size.width
-                let fraction = min(1, max(0, value / total))
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.secondary.opacity(0.2)).frame(height: 6)
-                    Capsule().fill(Color.accentColor).frame(width: width * fraction, height: 6)
-                    ForEach(player.checkpointRecords) { point in
-                        Capsule().fill(.orange).frame(width: 3, height: 20)
-                            .offset(x: width * min(max(point.time / total, 0), 1) - 1.5)
-                    }
-                    Circle().fill(Color.accentColor).frame(width: 14, height: 14)
-                        .offset(x: width * fraction - 7)
+            header(for: song)
+            ScrubStrip()
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+            notices(for: song)
+            SectionStack { editing = $0 }
+            dock
+        }
+    }
+
+    // MARK: Header
+
+    private func header(for song: PlaybackSong) -> some View {
+        HStack(spacing: 4) {
+            Menu {
+                if player.session.count > 1 {
+                    Button { player.skipSong(by: 1) } label: { Label("Next song", systemImage: "forward.end") }
+                        .accessibilityIdentifier("nextSong")
+                    Button { player.skipSong(by: -1) } label: { Label("Previous song", systemImage: "backward.end") }
+                        .accessibilityIdentifier("previousSong")
                 }
-                .frame(height: 40)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        preview = min(1, max(0, drag.location.x / max(1, width))) * total
-                    }
-                    .onEnded { drag in
-                        player.scrub(to: drag.location.x / max(1, width) * total)
-                        preview = nil
-                    })
+                if song.isDemo {
+                    Button("Restore test cues") { player.restoreDemoCues() }
+                } else {
+                    Button("Play wheel test") { player.playDemo() }
+                }
+                Button("End session", role: .destructive) { player.stopSession() }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 52, height: 52)
             }
-            .frame(height: 40)
-            HStack {
-                Text(TimeFormat.string(value))
-                Spacer()
-                Text(TimeFormat.string(player.duration.rounded(), tenths: false))
+            .accessibilityLabel("Playback options")
+
+            VStack(spacing: 1) {
+                Text(song.title).font(.headline.weight(.bold))
+                Text(subtitle(for: song)).font(.footnote).foregroundStyle(.secondary)
+                Text("\(player.engineLabel), \(player.output)").font(.caption).foregroundStyle(.secondary)
             }
-            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+
+            Button { isDriving = true } label: {
+                Image(systemName: "steeringwheel").frame(width: 52, height: 52)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Drive mode")
+            .accessibilityIdentifier("Large controls")
         }
-        .disabled(!player.canControl || player.duration == 0)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Playback position")
-        .accessibilityValue(TimeFormat.string(value))
-        .accessibilityAdjustableAction { action in
-            player.scrub(to: value + (action == .increment ? 5 : -5))
+        .font(.title3.weight(.bold))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 8)
+    }
+
+    private func subtitle(for song: PlaybackSong) -> String {
+        let artist = song.isDemo ? "Wheel test, repeats" : song.artist
+        guard player.session.count > 1 else { return artist }
+        return "\(artist), song \(player.sessionIndex + 1) of \(player.session.count)"
+    }
+
+    // MARK: Notices
+
+    @ViewBuilder
+    private func notices(for song: PlaybackSong) -> some View {
+        if let problem = player.problem {
+            notice(problem) {
+                Button("Try again") { player.retry() }
+                if !song.isDemo { Button("Play wheel test") { player.playDemo() } }
+            }
+        } else if let hint = player.queueHint {
+            notice(hint) {
+                if player.canRetryMusicQueue {
+                    Button("Retry with Apple Music IDs") { player.retryMusicQueue() }
+                }
+            }
         }
+        if let name = player.sharedFrom {
+            notice("Shared by \(name)") {
+                Button("Keep my own copy") { player.keepShared() }
+                Button("Hide") { player.hideShared() }
+            }
+        } else if player.sharedHidden {
+            notice("Shared checkpoints are hidden.") {
+                Button("Show shared checkpoints") { player.showShared() }
+            }
+        }
+    }
+
+    private func notice<Actions: View>(_ text: String, @ViewBuilder actions: () -> Actions) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(text).font(.subheadline)
+            HStack(spacing: 20) { actions() }
+                .font(.subheadline.weight(.bold))
+                .buttonStyle(.borderless)
+                .frame(minHeight: 40)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+    }
+
+    // MARK: Dock
+
+    private var dock: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                if player.isLoading { ProgressView().controlSize(.small).tint(.white) }
+                Text(player.lastAction)
+                    .font(.footnote.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(minHeight: 20)
+            PlaybackButtons()
+            Button {
+                player.dropCheckpoint(source: .app)
+            } label: {
+                BlockLabel(title: "Mark this moment", fill: Theme.color(player.sectionIndex + 1), text: Theme.ink, height: 56)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityIdentifier("drop")
+            .disabled(!player.canControl)
+            .animation(Theme.shift, value: player.sectionIndex)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.ink)
     }
 }
 
+/// Previous, play and next. The values let tests and VoiceOver read the state.
 struct PlaybackButtons: View {
     @EnvironmentObject private var player: PlayerService
-    var large = false
 
     var body: some View {
-        HStack(spacing: 2) {
-            if !large && player.session.count > 1 {
-                button("backward.end.fill", "Previous song", "previousSong", size: 19) {
-                    player.skipSong(by: -1)
-                }
-            }
-            button("backward.fill", "Previous checkpoint", "jumpBack", size: large ? 38 : 28) {
-                player.previousCheckpoint(source: .app)
-            }
-            .disabled(!player.canControl)
-            button(player.isPlaying ? "pause.circle.fill" : "play.circle.fill", "Play or pause",
-                   "playPause", size: large ? 76 : 54) {
-                player.togglePlayPause()
-            }
-            .accessibilityValue(player.isPlaying ? "Playing" : "Paused")
-            button("forward.fill", "Next checkpoint", "jumpForward", size: large ? 38 : 28) {
-                player.nextCheckpoint(source: .app)
+        HStack(spacing: 0) {
+            button("backward.end.fill", "Previous checkpoint", "jumpBack") { player.previousCheckpoint(source: .app) }
+                .disabled(!player.canControl)
+            button(player.isPlaying ? "pause.fill" : "play.fill", "Play or pause", "playPause") { player.togglePlayPause() }
+                .accessibilityValue(player.isPlaying ? "Playing" : "Paused")
+            TimelineView(.animation(minimumInterval: 1, paused: !player.isPlaying)) { _ in
+                button("forward.end.fill", "Next checkpoint", "jumpForward") { player.nextCheckpoint(source: .app) }
+                    .accessibilityValue(TimeFormat.string(player.livePosition, tenths: false))
             }
             .disabled(!player.canControl)
-            .accessibilityValue(TimeFormat.string(player.position, tenths: false))
-            if !large && player.session.count > 1 {
-                button("forward.end.fill", "Next song", "nextSong", size: 19) {
-                    player.skipSong(by: 1)
-                }
-            }
         }
-        .buttonStyle(.borderless)
     }
 
-    private func button(_ icon: String, _ title: String, _ id: String, size: CGFloat,
-                        action: @escaping () -> Void) -> some View {
+    private func button(_ icon: String, _ title: String, _ id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: size))
-                .frame(maxWidth: .infinity, minHeight: large ? 100 : 58)
-                .contentShape(Rectangle())
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(maxWidth: .infinity, minHeight: 64)
         }
+        .buttonStyle(PressStyle())
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
-    }
-}
-
-struct LargeControlsView: View {
-    @EnvironmentObject private var player: PlayerService
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var phase
-    private var stayAwake: Bool { player.isPlaying && phase == .active }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 26) {
-                    Label(player.output, systemImage: "speaker.wave.2.fill")
-                        .font(.headline).foregroundStyle(.secondary)
-                    Text(player.currentSong?.title ?? "Checkpoints")
-                        .font(.largeTitle.bold()).lineLimit(2)
-                        .multilineTextAlignment(.center)
-                    Text(TimeFormat.string(player.position, tenths: false))
-                        .font(.system(size: 68, weight: .bold, design: .rounded)).monospacedDigit()
-                    PlaybackButtons(large: true)
-                    Text(player.problem ?? player.lastAction)
-                        .font(.title3.weight(.semibold)).monospacedDigit()
-                        .multilineTextAlignment(.center)
-                    Button {
-                        player.dropCheckpoint(source: .app)
-                    } label: {
-                        Label("Drop Checkpoint", systemImage: "bookmark.fill")
-                            .font(.title3.bold())
-                            .frame(maxWidth: .infinity, minHeight: 60)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!player.canControl)
-                    Text("The screen stays awake while playing. Set up and test while parked.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(24)
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .preferredColorScheme(.dark)
-        .tint(.mint)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = stayAwake }
-        .onChange(of: stayAwake) { UIApplication.shared.isIdleTimerDisabled = stayAwake }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 }

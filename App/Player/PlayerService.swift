@@ -21,12 +21,29 @@ final class PlayerService: ObservableObject {
     @Published private(set) var session: [PlaybackSong] = []
     @Published private(set) var sessionIndex = 0
     @Published private(set) var currentTrack: TrackRecord?
-    @Published private(set) var checkpointRecords: [CheckpointRecord] = []
+    @Published private(set) var checkpointRecords: [CheckpointRecord] = [] { didSet { updateSection() } }
     @Published private(set) var sharedFrom: String?
     @Published private(set) var sharedHidden = false
-    @Published private(set) var position: Double = 0
+    /// Not published: it changes five times a second and would redraw every screen.
+    /// Anything that moves reads `livePosition` inside a `TimelineView`.
+    private(set) var position: Double = 0 {
+        didSet {
+            clock.sample(position, at: now, isRunning: isPlaying)
+            updateSection()
+        }
+    }
+    /// The section the playhead is in. Changes only when the playhead crosses a checkpoint.
+    @Published private(set) var sectionIndex = SongMap.intro
+    /// Counters the screens watch to play haptics, whichever button caused the change.
+    @Published private(set) var jumpCount = 0
+    @Published private(set) var markCount = 0
     @Published private(set) var duration: Double = 0
-    @Published private(set) var isPlaying = false
+    @Published private(set) var isPlaying = false {
+        didSet {
+            let shown = livePosition
+            clock.sample(shown, at: now, isRunning: isPlaying)
+        }
+    }
     @Published private(set) var isLoading = false
     @Published private(set) var isDirect = false
     @Published private(set) var lastAction = "Pick a song"
@@ -43,6 +60,7 @@ final class PlayerService: ObservableObject {
         guard let icon = UIImage(named: "NowPlaying") else { return nil }
         return MPMediaItemArtwork(boundsSize: icon.size) { _ in icon }
     }()
+    private var clock = PositionClock()
     private var music: MusicQueue?
     private let diag = DiagnosticsLog.shared
     private var started = false
@@ -66,6 +84,31 @@ final class PlayerService: ObservableObject {
         session.indices.contains(sessionIndex) ? session[sessionIndex] : nil
     }
     var checkpointTimes: [Double] { checkpointRecords.map(\.time) }
+    /// The position with the time since the last poll filled in, so motion is smooth.
+    var livePosition: Double { clock.position(at: now, duration: knownDuration) }
+    var sections: [SongSection] { SongMap.sections(times: checkpointTimes, duration: duration) }
+
+    /// What to call a section on screen. One past the last checkpoint is where Next leads from there.
+    func name(forSection index: Int) -> String {
+        guard index >= 0 else { return "Intro" }
+        if checkpointRecords.indices.contains(index) {
+            let label = checkpointRecords[index].label
+            return label.isEmpty ? "Marked" : label
+        }
+        if currentSong?.isDemo == true { return "Start" }
+        return sessionIndex + 1 < session.count ? "Next song" : "The end"
+    }
+
+    /// What the Next button does from here.
+    var nextName: String {
+        checkpointRecords.isEmpty ? "+\(Int(AppSettings.skipInterval)) sec" : name(forSection: sectionIndex + 1)
+    }
+
+    private func updateSection() {
+        let index = SongMap.currentIndex(at: position, times: checkpointTimes)
+        if index != sectionIndex { sectionIndex = index }
+    }
+
     var engineLabel: String { isDirect ? "Direct audio" : "Apple Music · \(activeMode.rawValue)" }
     var canControl: Bool { currentSong != nil && !isLoading && problem == nil }
     var canRetryMusicQueue: Bool { !isDirect && canControl && music?.canRetryCopies == true }
@@ -277,6 +320,7 @@ final class PlayerService: ObservableObject {
         if sharedFrom != nil { keepShared() }
         let checkpoint = CheckpointStore.addCheckpoint(time: time, to: track)
         reloadCheckpoints()
+        markCount += 1
         lastAction = "Checkpoint saved at \(fmt(time))"
         diag.log("EDIT", "Dropped \(fmt(time)) via \(source.rawValue)")
         return checkpoint
@@ -318,6 +362,19 @@ final class PlayerService: ObservableObject {
     func showShared() {
         guard let track = currentTrack else { return }
         RecordingShelf.shared.hide(track.key, false)
+        reloadCheckpoints()
+    }
+
+    func rename(_ checkpoint: CheckpointRecord, to label: String) {
+        guard sharedFrom == nil else { return }
+        checkpoint.label = label
+        CheckpointStore.save()
+        reloadCheckpoints()
+    }
+
+    func delete(_ checkpoint: CheckpointRecord) {
+        guard sharedFrom == nil else { return }
+        CheckpointStore.delete(checkpoint)
         reloadCheckpoints()
     }
 
@@ -366,6 +423,7 @@ final class PlayerService: ObservableObject {
         }
         let summary = "\(direction)\(count > 1 ? " ×\(count)" : "") → \(description) · \(source.rawValue)"
         diag.log("JUMP", "\(fmt(effective)) · \(summary)")
+        jumpCount += 1
         lastAction = summary
         if source == .remoteCommand || source == .systemDetected {
             remoteCount += count

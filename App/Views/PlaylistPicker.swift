@@ -109,7 +109,7 @@ struct PlaylistPicker: View {
 
 struct MusicPlaylistDetail: View {
     let choice: PlaylistChoice
-    let counts: [String: Int]
+    let saved: [String: [Double]]
     let play: (PlaylistStart?) -> Void
     @ObservedObject private var shared = RecordingShelf.shared
     @State private var items: [MPMediaItem] = []
@@ -117,11 +117,9 @@ struct MusicPlaylistDetail: View {
     @State private var marked = false
     @Environment(\.scenePhase) private var scenePhase
 
-    private func count(_ item: MPMediaItem) -> Int {
+    private func moments(_ item: MPMediaItem) -> [Double] {
         let key = LibraryAccess.key(for: item)
-        let personal = counts[key, default: 0]
-        if personal > 0 { return personal }
-        return shared.entry(key: key, seconds: item.playbackDuration)?.points.count ?? 0
+        return shared.moments(key: key, seconds: item.playbackDuration, personal: saved[key])
     }
 
     private func reload() {
@@ -136,7 +134,7 @@ struct MusicPlaylistDetail: View {
     var body: some View {
         let rows = items.indices.filter { i in
             let item = items[i]
-            if marked && count(item) == 0 { return false }
+            if marked && moments(item).isEmpty { return false }
             return search.isEmpty || [item.title, item.artist].compactMap { $0 }.joined(separator: " ").localizedStandardContains(search)
         }
         List {
@@ -161,7 +159,7 @@ struct MusicPlaylistDetail: View {
                                 play(start)
                             }
                         } label: {
-                            SongRow(song: .music(song), count: count(song))
+                            SongRow(song: .music(song), times: moments(song))
                         }.foregroundStyle(.primary)
                     }
                 }
