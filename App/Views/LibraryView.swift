@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 import MediaPlayer
 import UniformTypeIdentifiers
+import CheckpointCore
 
 struct LibraryView: View {
     var onStartPlayback: () -> Void
@@ -14,7 +15,11 @@ struct LibraryView: View {
     @State private var playlists: [MPMediaPlaylist] = []
     @State private var files: [AudioFile] = []
     @State private var search = ""
-    @State private var scope: Scope = .songs
+    @State private var scope: Scope = .playlists
+    @AppStorage("library.playlistSelections.v1") private var playlistIDs = "[]"
+    @State private var choices: [PlaylistChoice] = []
+    @State private var choosingPlaylists = false
+    private var chosen: PlaylistShelf { PlaylistShelf(raw: playlistIDs) }
     @State private var loaded = false
     @State private var pickingFile = false
     @ObservedObject private var shelf = RecordingShelf.shared
@@ -41,14 +46,7 @@ struct LibraryView: View {
             List {
                 if search.isEmpty {
                     Section {
-                        WheelTestCard {
-                            player.playDemo()
-                            onStartPlayback()
-                        }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                    }
-                    Section {
+                        connectMusic
                         Button {
                             SoundCloudInbox.shared.request = .init(link: nil)
                         } label: {
@@ -73,8 +71,15 @@ struct LibraryView: View {
                             Label("Follow Music", systemImage: "music.note.tv")
                         }
                         .accessibilityIdentifier("followMusic")
+                        Button {
+                            player.playDemo()
+                            onStartPlayback()
+                        } label: {
+                            Label("Play offline example", systemImage: "steeringwheel")
+                        }
+                        .accessibilityIdentifier("wheelTest")
                         if let recent = playlists.first(where: { String($0.persistentID) == lastPlaylist }) {
-                            Button { openPlaylist(recent) } label: {
+                            Button { openPlaylist(recent.persistentID) } label: {
                                 Label("Play again · \(recent.name ?? "Playlist")", systemImage: "play.circle.fill")
                                     .lineLimit(1)
                             }
@@ -94,7 +99,12 @@ struct LibraryView: View {
                     case .files: fileRows
                     case .saved: savedRows
                     case .songs, .playlists:
-                        if status == .authorized { musicRows } else { permission }
+                        if status == .authorized { musicRows }
+                        else if !search.isEmpty || scope == .songs { permission }
+                        else {
+                            Text("Connect your Music library or open SoundCloud to add playlists. Your checkpoints follow each recording.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 } footer: {
                     if scope == .files {
@@ -106,6 +116,14 @@ struct LibraryView: View {
             }
             .listSectionSpacing(16)
             .navigationTitle("Library")
+            .sheet(isPresented: $choosingPlaylists) {
+                PlaylistPicker(choices: choices, shelf: chosen) { next in
+                    playlistIDs = next.raw
+                    if let last = UInt64(lastPlaylist), !next.ids.contains(last) { lastPlaylist = "" }
+                    scope = .playlists
+                    search = ""
+                }
+            }
             .sheet(isPresented: $follow) { FollowMusicView() }
             .sheet(isPresented: $showingPacks) {
                 CheckpointPacksView(records: tracks) { url in importSelected(.success([url])) }
@@ -126,7 +144,7 @@ struct LibraryView: View {
                     .disabled(importing)
                 }
             }
-            .searchable(text: $search, prompt: "Search songs and artists")
+            .searchable(text: $search, prompt: scope == .playlists ? "Search your playlists" : "Search songs and artists")
             .refreshable { reload() }
             .task { reloadIfNeeded() }
             .onChange(of: scenePhase) { _, phase in
@@ -148,34 +166,50 @@ struct LibraryView: View {
         }
     }
 
-    private var permission: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Apple Music", systemImage: "music.note").font(.headline)
-            if status == .notDetermined {
-                Text("Play songs and playlists you’ve added to your Music library.")
-                    .foregroundStyle(.secondary)
-                Button("Allow Library Access") {
-                    requesting = true
-                    Task { @MainActor in
-                        status = await LibraryAccess.requestAuthorization()
-                        DiagnosticsLog.shared.log("APP", "Library access → \(LibraryAccess.statusLabel)")
-                        requesting = false
-                        reload()
+    private var connectMusic: some View {
+        Button {
+            if status == .restricted || status == .denied {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                return
+            }
+            requesting = true
+            Task { @MainActor in
+                if LibraryAccess.status == .notDetermined {
+                    _ = await LibraryAccess.requestAuthorization()
+                }
+                reload()
+                requesting = false
+                if status == .authorized { choosingPlaylists = true }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "music.note.list").font(.headline).foregroundStyle(.pink)
+                    .frame(width: 36, height: 36)
+                    .background(.pink.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Apple Music").font(.headline).foregroundStyle(.primary)
+                    if status == .restricted || status == .denied {
+                        Text("Allow Music in Settings").font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text(chosen.ids.isEmpty ? "Choose playlists from this iPhone" : "Manage imported playlists")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(requesting)
-            } else {
-                Text("Allow Media & Apple Music for Checkpoints in Settings, or use Files and the wheel test.")
-                    .foregroundStyle(.secondary)
-                Button("Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-                .buttonStyle(.bordered)
+                Spacer()
+                if requesting { ProgressView() }
+                else { Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary) }
             }
-            importButton
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 8)
+        .buttonStyle(.plain).disabled(requesting)
+        .accessibilityIdentifier("chooseMusic")
+    }
+
+    @ViewBuilder private var permission: some View {
+        if !search.isEmpty { connectMusic }
+        Text("Use the Apple Music button to allow access to songs and playlists on this iPhone.")
+            .foregroundStyle(.secondary)
+        importButton
     }
 
     @ViewBuilder private var musicRows: some View {
@@ -203,22 +237,36 @@ struct LibraryView: View {
                 .foregroundStyle(.primary)
             }
         } else {
-            let matches = playlists.filter { matchesSearch($0.name ?? "", "") }
+            let imported = chosen.shown(in: choices)
+            let matches = PlaylistShelf.available(imported, search: search)
             if matches.isEmpty {
-                Text("No playlists found. Pull down to refresh.").foregroundStyle(.secondary)
+                if imported.isEmpty {
+                    Button("Choose playlists") { choosingPlaylists = true }
+                    Text(choices.isEmpty ? "Your Music library hasn’t returned any playlists with songs. Pull to refresh." : "Pick any of the \(choices.count) available playlists.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("No matching playlists.").foregroundStyle(.secondary)
+                }
             }
-            ForEach(matches, id: \.persistentID) { playlist in
-                Button {
-                    openPlaylist(playlist)
+            ForEach(matches) { choice in
+                NavigationLink {
+                    MusicPlaylistDetail(choice: choice, counts: checkpointCounts) { request in
+                        openPlaylist(choice.id, selection: request)
+                    }
                 } label: {
-                    HStack {
-                        Image(systemName: "music.note.list").foregroundStyle(.tint)
-                        Text(playlist.name ?? "Playlist")
+                    HStack(spacing: 12) {
+                        Image(systemName: "music.note.list").foregroundStyle(.pink)
+                        Text(choice.name).lineLimit(2)
                         Spacer()
-                        Text("\(playlist.count)").foregroundStyle(.secondary)
+                        Text("\(choice.count)").foregroundStyle(.secondary).monospacedDigit()
+                    }.frame(minHeight: 42)
+                }
+                .swipeActions(allowsFullSwipe: false) {
+                    Button("Remove here", role: .destructive) {
+                        playlistIDs = chosen.removing(choice.id).raw
+                        if lastPlaylist == String(choice.id) { lastPlaylist = "" }
                     }
                 }
-                .foregroundStyle(.primary)
             }
         }
     }
@@ -297,7 +345,13 @@ struct LibraryView: View {
         if status == .authorized {
             songs = LibraryAccess.allSongs()
             playlists = LibraryAccess.playlists()
+            choices = PlaylistShelf.available(playlists.compactMap { item -> PlaylistChoice? in
+                guard item.mediaTypes.contains(.music) else { return nil }
+                let amount = item.mediaTypes == .music ? item.count : item.items.filter { $0.mediaType.contains(.music) }.count
+                return PlaylistChoice(id: item.persistentID, name: item.name ?? "Playlist", count: amount)
+            })
         } else {
+            choices = []
             songs = []
             playlists = []
         }
@@ -307,19 +361,29 @@ struct LibraryView: View {
         DiagnosticsLog.shared.log("APP", "Loaded \(songs.count) songs, \(playlists.count) playlists, \(files.count) local files")
     }
 
-    private func openPlaylist(_ playlist: MPMediaPlaylist) {
+    private func openPlaylist(_ id: UInt64, selection: PlaylistStart? = nil) {
         // A listener may edit the list in Music while Checkpoints is open.
         // Resolve the current order once at playback instead of copying it on setup.
         guard LibraryAccess.status == .authorized else { reload(); return }
         playlists = LibraryAccess.playlists()
-        guard let latest = playlists.first(where: { $0.persistentID == playlist.persistentID }) else {
-            if lastPlaylist == String(playlist.persistentID) { lastPlaylist = "" }
+        guard let latest = playlists.first(where: { $0.persistentID == id }) else {
+            if lastPlaylist == String(id) { lastPlaylist = "" }
             message = "This playlist is no longer available. Choose another playlist."
             return
         }
         let songs = latest.items.filter { $0.mediaType.contains(.music) }.map(PlaybackSong.music)
+        let startIndex: Int
+        if let selection {
+            guard let match = selection.index(in: songs.map(\.key)) else {
+                message = "This song changed in Music. Refresh the playlist and choose a song again."
+                return
+            }
+            startIndex = match
+        } else {
+            startIndex = 0
+        }
         if !songs.isEmpty { lastPlaylist = String(latest.persistentID) }
-        start(songs, at: 0)
+        start(songs, at: startIndex)
     }
 
     private func start(_ songs: [PlaybackSong], at index: Int) {
@@ -381,75 +445,6 @@ struct LibraryView: View {
             files = try AudioFiles.shared.songs()
         } catch { message = error.localizedDescription }
     }
-}
-
-struct WheelTestCard: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
-                    Image(systemName: "steeringwheel")
-                    Text("WHEEL TEST").tracking(1.4)
-                    Spacer()
-                    Text("1:20").monospacedDigit()
-                }
-                .font(.caption.bold())
-                .foregroundStyle(Color.mint)
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Signal Run").font(.title.bold())
-                        Text("Try Next to jump to the drums.")
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.86))
-                    }
-                    Spacer()
-                    Image(systemName: "play.circle.fill")
-                        .font(.system(size: 48))
-                        .foregroundStyle(Color.mint)
-                }
-                .foregroundStyle(.white)
-                CueWaveform()
-                    .frame(height: 34)
-                    .accessibilityHidden(true)
-                Text("Works offline · No library access needed")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .background(LinearGradient(colors: [Color(red: 0.05, green: 0.12, blue: 0.19),
-                                               Color(red: 0.07, green: 0.26, blue: 0.28)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Play wheel test, Signal Run")
-        .accessibilityHint("Four saved checkpoints. Press Next for the drums.")
-        .accessibilityIdentifier("wheelTest")
-    }
-}
-
-private struct CueWaveform: View {
-    var body: some View {
-        Canvas { context, size in
-            let width = size.width / CGFloat(Self.levels.count)
-            for (index, level) in Self.levels.enumerated() {
-                let height = max(3, size.height * level * 0.84)
-                let bar = CGRect(x: CGFloat(index) * width, y: (size.height - height) / 2,
-                                 width: max(1, width * 0.55), height: height)
-                context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(.mint.opacity(0.75)))
-            }
-            for n in 1...4 {
-                let x = size.width * CGFloat(n) / 5
-                context.fill(Path(roundedRect: CGRect(x: x - 1, y: 0, width: 2, height: size.height), cornerRadius: 1),
-                             with: .color(.white))
-            }
-        }
-    }
-    // Normalized RMS sampled from the bundled recording.
-    static let levels: [CGFloat] = [0.84, 0.75, 0.62, 0.60, 0.44, 1.00, 0.74, 0.81, 0.81, 0.68, 0.73, 0.61, 0.64, 0.71, 0.81, 0.93, 0.78, 0.69, 0.63, 0.55, 0.82, 0.77, 0.61, 0.60, 0.50, 0.35, 0.61, 0.64, 0.63, 0.50, 0.83, 0.74, 0.50, 0.53, 0.57, 0.68, 0.59, 0.61, 0.64, 0.59, 0.19, 0.20, 0.27, 0.29, 0.22, 0.16, 0.19, 0.20, 0.19, 0.22, 0.18, 0.19, 0.21, 0.24, 0.20, 0.16, 0.19, 0.18, 0.14, 0.13, 0.85, 0.72, 0.66, 0.63, 0.56, 0.41, 0.63, 0.67, 0.71, 0.58, 0.82, 0.73, 0.59, 0.60, 0.61, 0.33, 0.33, 0.54, 0.65, 0.58, 0.37, 0.29, 0.30, 0.28, 0.24, 0.26, 0.22, 0.25, 0.28, 0.27, 0.29, 0.27, 0.29, 0.22, 0.23, 0.20, 0.17, 0.22, 0.19, 0.09]
 }
 
 struct SongRow: View {

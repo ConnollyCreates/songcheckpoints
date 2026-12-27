@@ -28,6 +28,8 @@
 
 ## Exact recordings and playlists
 
+- The primary Music flow is a multi-select playlist chooser using the phone’s Music account. Import stores playlist IDs only. A song tap resolves its recording key and occurrence in the current order. Removing a selection never deletes cues.
+
 - The owner prioritized community or creator checkpoints for the exact recording across listening setups. Keep each service in its own playback session and load matching marks without an automatic seek.
 - A pack carries metadata, has no verification authority and requires approval. Existing personal marks override it. Public examples are our own notes for historical NASA speech, with no implied endorsement.
 - Match Music store IDs or exact file digests locally. Device-only Music IDs never leave the phone. SoundCloud checks numeric IDs, length and any supplied version stamp. Titles, list position and ISRC alone are never sufficient.

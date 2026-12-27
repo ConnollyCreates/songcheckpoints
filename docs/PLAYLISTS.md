@@ -2,11 +2,20 @@
 
 A playlist is a route into a recording. The cues live on the recording. Start an existing playlist, load the approved moments for each exact version, and let the listener decide when to jump.
 
+## Choose playlists from the Music account on this iPhone
+
+1. Open Library and tap Apple Music. Approve access once. iOS uses the Music library on this phone. No second login or playlist export is needed.
+2. Select any combination of nonempty music playlists, or search and choose Select matches. The selection stays intact when the query changes. Tap Import.
+3. Open one of the saved playlists. Choose any track to start there or use Play all. Search by artist, show only marked songs, or tap a checkpoint in Now Playing. The same recording keeps its times across lists.
+4. Use Apple Music again to change the selection. Removing a playlist from Checkpoints leaves the playlist in Music and keeps all song marks. Pull to refresh after changes in Music. Library access can be changed in iPhone Settings.
+
+Selections store only local playlist identifiers. The latest order is checked before playback. If a chosen occurrence goes missing, we ask for a new selection. A song in a playlist can still be unavailable for playback because of the plan, region or network.
+
 ## Try it
 
 **Start on iPhone without a file transfer.** Open **Library → Packs → Review example pack**. Review 12 recordings with 36 cues, then choose **Add checkpoints → Play included file**. This imports a separate copy of our bundled recording. Look for the shared label, then jump to Marimba at 0:32. Return to Library and open the Apollo playlist in SoundCloud. All 11 of its original recordings have marks in the same [example pack](../App/Resources/PlaylistStarter.json). The project examples remain available in SoundCloud after removing the pack.
 
-1. **Music** — Allow library access once, open Playlists and pick an existing playlist. The app requests playback through Apple’s queue for protected items. The most recently chosen playlist gets a shortcut. It plays the current list from the top. Access to the library is separate from permission to stream an item.
+1. **Music** — Allow library access once, choose one or more playlists and open an imported playlist. The app requests playback through Apple’s queue for protected items. The most recently chosen playlist gets a shortcut. It plays the current list from the top. Access to the library is separate from permission to stream an item.
 2. **SoundCloud** — Copy a public playlist link. In the SoundCloud screen use **Paste & open** or paste into the link field. A set reopens at the last recording when it still exists. Use the upper arrows or track number for songs and **Next** below the widget for cues. The [official player](https://developers.soundcloud.com/docs/api/html5-widget) handles the stream. No per-track export, audio capture or service login is needed for embeddable public sets.
 3. **Project example** — Open **Try the Apollo playlist**. Our cues cover the original 11 items of [Apollo Sounds](https://soundcloud.com/nasa/sets/apollo-sounds). These are manually prepared navigation examples for [historical speech](https://www.nasa.gov/historical-sounds/). They carry no NASA endorsement. The test harness never queries personal playlists.
 4. **Files** — Import the unmodified [Signal Run](../App/Resources/SignalRun.m4a) into the native app. The imported copy intentionally starts separately from the built-in demo. In Library, open **Packs → Open JSON file**, choose [the example](Signal-Run-Checkpoints.json), review it and tap **Add checkpoints**. Play the imported file. Expect 16, 32, 48 and 64 seconds. Try hiding, showing and keeping a personal copy. A re-encoded file should get no match.

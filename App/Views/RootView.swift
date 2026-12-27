@@ -9,6 +9,18 @@ struct RootView: View {
     @State private var tab: AppTab = .library
 
     var body: some View {
+#if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-CheckpointPickerFixture") {
+            PlaylistSelectionHarness()
+        } else {
+            mainTabs
+        }
+#else
+        mainTabs
+#endif
+    }
+
+    private var mainTabs: some View {
         TabView(selection: $tab) {
             NowPlayingView()
                 .tabItem { Label("Now Playing", systemImage: "play.circle.fill") }

@@ -1,6 +1,6 @@
 # Song Checkpoints
 
-Save moments inside a song and return to them with Next and Previous. This iPhone test build (0.4.0, iOS 17+) supports the Music library, Files, an offline wheel test and public SoundCloud track and playlist links. Try the controls while parked.
+Save moments inside a song and return to them with Next and Previous. This iPhone test build (0.6.0, iOS 17+) supports the Music library, Files, an offline wheel test and public SoundCloud track and playlist links. Try the controls while parked.
 
 ## First minute
 
@@ -36,7 +36,7 @@ The player keeps public links, titles and your checkpoint times and labels on th
 
 ## Get a whole playlist ready
 
-- **Music** — Select a playlist already on the phone. **Play again** is a shortcut to the last Music playlist. It starts from the first track and reads the current playlist instead of a saved copy.
+- **Music** — Tap Apple Music, allow library access and choose one or more playlists. Tap Import and open a playlist to choose a song. **Play again** is a shortcut to the last Music playlist. It starts from the first track and reads the current playlist instead of a saved copy.
 - **SoundCloud** — The arrows above the player change songs. The controls below jump through checkpoints. The playlist shortcut reopens the last recording by ID when available, even after a reorder. It starts paused and does not seek to an old time.
 - **Share once** — While a SoundCloud playlist is open, mark one or more tracks. Choose **Share playlist & checkpoints**. This prepares only your marked recordings from this set. Copy the code into the other device’s link field. On a private site, links require site access. Review the displayed source and accept only from someone you trust. Personal marks win over accepted suggestions.
 - **Try a collection** — Go to **Library → Packs → Review example pack**. Approve the 12 recordings. Use **Play included file** for the four Signal Run cues. Return to **Library → SoundCloud → Try the Apollo playlist** for the other 11 recordings. The iPhone needs no file transfer or Music permission for this demonstration.

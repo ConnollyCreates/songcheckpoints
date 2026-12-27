@@ -1,5 +1,7 @@
 # Commands and verification
 
+- Run the Swift package tests for PlaylistShelf and PlaylistStart. PlaylistPickerUITests exercises selection and cancellation on the simulator with a debug-only in-memory fixture. Verify Music permissions, real playlist availability and playback on a signed iPhone.
+
 Run repository commands from the repo root. Replace `<branch>` and `<run-id>` with the task branch and the matching commit's run ID.
 
 ## Verified during ROM-1
