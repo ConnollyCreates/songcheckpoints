@@ -1,10 +1,12 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'../site');
-const types={'.css':'text/css','.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.mp3':'audio/mpeg','.m4a':'audio/mp4','.webmanifest':'application/manifest+json','.png':'image/png'};
+const types={'.css':'text/css','.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.mp3':'audio/mpeg','.m4a':'audio/mp4','.webmanifest':'application/manifest+json','.png':'image/png','.json':'application/json','.svg':'image/svg+xml'};
 http.createServer((req,res)=>{
   let name=(req.url||'').split('?')[0].slice(1)||'index.html';
+  const friends=name.startsWith('friends/');
+  if(friends)name=name.slice(8)||'index.html';
   if(!/^[A-Za-z0-9._-]+$/.test(name)){res.writeHead(404);res.end();return}
-  const file=name==='SignalRun.m4a'?path.resolve(__dirname,'../../App/Resources/SignalRun.m4a'):path.join(root,name);
+  const file=name==='SignalRun.m4a'?path.resolve(__dirname,'../../App/Resources/SignalRun.m4a'):path.join(friends?path.resolve(__dirname,'../friends'):root,name);
   if(!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return}
   const data=fs.readFileSync(file);
   if(process.env.SC_WHOLE_FILE==='1' && name==='SignalRun.m4a') {

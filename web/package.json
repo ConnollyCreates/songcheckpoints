@@ -3,8 +3,8 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "test": "node --test tests/core.test.mjs tests/soundcloud.test.mjs tests/catalog.test.mjs && node tests/identity-bench.mjs && playwright test -c tests/playwright.config.cjs",
-    "test:webkit": "node --test tests/core.test.mjs tests/soundcloud.test.mjs tests/catalog.test.mjs && node tests/identity-bench.mjs && playwright test -c tests/playwright.config.cjs --project=webkit",
+    "test": "node --test tests/core.test.mjs tests/soundcloud.test.mjs tests/catalog.test.mjs tests/friends.test.mjs && node tests/identity-bench.mjs && playwright test -c tests/playwright.config.cjs",
+    "test:webkit": "node --test tests/core.test.mjs tests/soundcloud.test.mjs tests/catalog.test.mjs tests/friends.test.mjs && node tests/identity-bench.mjs && playwright test -c tests/playwright.config.cjs --project=webkit",
     "preview": "node tests/preview.cjs"
   },
   "devDependencies": { "@playwright/test": "1.66.1" }

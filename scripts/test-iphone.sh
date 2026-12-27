@@ -24,11 +24,9 @@ trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
 curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:48227/ -o /dev/null
 mkdir -p evidence
 python3 scripts/test_shortcut.py
-# An anonymous host may have no iCloud signing identity. Only distribute
-# this optional standalone shortcut if Apple's own CLI returns a signed file.
-if [[ "${CI:-}" == true ]]; then
-  python3 scripts/package-shortcut.py evidence || echo "Standalone shortcut signing unavailable on this runner"
-fi
+# Hosted macOS runners lack an iCloud signing identity. Exercise both
+# source workflows here. Web tests pin the hashes of the inspected archives.
+curl -fsS http://127.0.0.1:48227/friends/ -o /dev/null
 result="$PWD/build/iPhone-$RANDOM.xcresult"
 mkdir -p build
 selection=()

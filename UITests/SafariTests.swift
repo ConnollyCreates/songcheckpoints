@@ -95,13 +95,28 @@ final class SafariTests: XCTestCase {
         verifyJump("Marimba")
         try tap("Previous checkpoint")
         verifyJump("Drums")
+        let tappedAt = ProcessInfo.processInfo.systemUptime
         try tap("Play")
         let pause = web.buttons["Pause"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 15))
         // A cue label alone is not proof of a successful seek. Read the
         // moving playhead after a real tap has started media playback.
-        let advances = NSPredicate(format: "label MATCHES '0:(1[7-9]|2[0-9])[.][0-9]'")
-        if !web.staticTexts.matching(advances).firstMatch.waitForExistence(timeout: 14) {
+        // Check the actual slider, avoiding broad tree scans for a constantly
+        // changing label. A slow runner previously missed the whole 17–29 s
+        // sample window while audio continued to 1:17.
+        let position = web.sliders["Playback position"].firstMatch
+        let startsAtDrums = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Playing from 0:16.'")).firstMatch
+        XCTAssertTrue(startsAtDrums.waitForExistence(timeout: 12))
+        let advance = NSPredicate { object, _ in
+            guard let control = object as? XCUIElement,
+                  let value = control.value as? String else { return false }
+            let fields = value.prefix { $0 != " " }.split(separator: ":")
+            guard fields.count == 2, let minutes = Double(fields[0]), let seconds = Double(fields[1]) else { return false }
+            let played = minutes * 60 + seconds - 16
+            return played >= 0.5 && played <= ProcessInfo.processInfo.systemUptime - tappedAt + 2
+        }
+        let movement = XCTNSPredicateExpectation(predicate: advance, object: position)
+        if XCTWaiter.wait(for: [movement], timeout: 22) != .completed {
             evidence("Safari playhead stalled")
             print(safari.debugDescription)
             XCTFail("Safari did not play audio from the selected cue")
