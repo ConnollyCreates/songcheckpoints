@@ -5,7 +5,7 @@ Stay parked for setup and every check. Start with the bundled recording so a sub
 ## The first minute
 
 1. Connect the phone to the car. Select it as the media source. Record whether it is Bluetooth, USB or CarPlay.
-2. Open **Checkpoints → Library → Signal Run**. Check that the sound comes from the car and note the output shown at the top. Music permission is optional.
+2. Open **Checkpoints → Library → Play offline example**. Check that the sound comes from the car and note the output shown at the top. Music permission is optional.
 3. In the first few seconds press **wheel Next** twice, then **Previous** within two seconds. Expect **0:16 Drums → 0:32 Marimba → 0:16 Drums**. The title should stay **Signal Run**. Previous after two seconds returns to the beginning of the current section.
 4. Confirm a **remote** message and a rising **Jumps received** number. If nothing arrived, repeat with **Control Center → Now Playing**, then the app’s own buttons. Start the recording again from Library to reset it to zero.
 5. Try the top-left expand button for larger controls. Tap **Drop Checkpoint**. Edit using the sliders, then close and reopen the app to check the saved time. The menu can restore missing test cues.
@@ -20,13 +20,13 @@ Stay parked for setup and every check. Start with the bundled recording so a sub
 
 ## Test a SoundCloud recording
 
-Use the native app first. Keep it visible and connected to the internet. If installing is impractical, use the Safari player’s **Library → SoundCloud** link instead. Checkpoints saved in one stay in that app or browser.
+Use the native app first. Keep it visible and connected to the internet. If installing is impractical, open [Your playlists in Safari](https://song-checkpoints-listen.vastcarol128.chatgpt.site/). Checkpoints saved in one stay in that app or browser.
 
-- [ ] Choose **Library → SoundCloud → Try the NASA launch**. Tap **Play** or **Listen in browser** inside the player. The title should be **STS-131: Sound of Launch**.
-- [ ] Within the opening seconds press wheel Next twice and then Previous promptly. With the default cues you should hear jumps to **0:03 → 0:08 → 0:03**. If needed, pause and drag the slider to zero to repeat. After two seconds, Previous returns to the current cue.
-- [ ] Confirm **Remote jumps** increments with each wheel press and the displayed time and sound change. Compare the phone’s Control Center and the on-screen Next button. Only the remote route increments the counter. Record any difference between this result and Signal Run. The native Test Log reports the command and the requested destination.
-- [ ] Choose **Library**. In SoundCloud, open a public track and choose **Share → Copy Link**. Paste it, select **Open in player** and play it inside Checkpoints. If the short link fails, copy the final track address from Safari. Check whether the creator permits the full track to play.
-- [ ] Drop two checkpoints. Pause, rename one with its sliders and tap **Save**. Close this player, reopen SoundCloud and select the track in **Saved tracks**. Tap your renamed cue and confirm playback resumes from it.
+- [ ] Open **Library → SoundCloud**. Tap **Choose from a profile**, select **Apollo Sounds** and tap **Import 1 playlist**. If you already have saved playlists, tap **+** and search for **@nasa**. Open Apollo Sounds and choose track 2 in **Tracks**. Confirm the three example marks, then tap **Play** or **Listen in browser**.
+- [ ] Start at zero, press wheel Next before the first cue, then Next again and Previous promptly. With the default cues you should hear **Countdown at 2.5 s → Liftoff at 11.7 s → Countdown at 2.5 s**. If needed, pause and drag the slider to zero to repeat. After two seconds, Previous returns to the current cue.
+- [ ] Look for the **Remote** jump message. Check that both the displayed time and the sound change. Compare the phone’s Control Center and the on-screen Next button. Record any difference between this result and Signal Run. The native Test Log reports the command and the requested destination.
+- [ ] Tap **Playlists**. In the SoundCloud app open a public track and choose **Share → Copy Link**. Return to Checkpoints, tap **+** if needed and tap **Paste**. If pasting directly into the field, use **Open & save**. Play the track. If the short link fails, copy the final track address from Safari. Check whether the creator permits the full track to play.
+- [ ] Drop two checkpoints. Pause, rename one with its sliders and tap **Save**. Close this player, reopen SoundCloud and select the track in **Marked tracks**. Tap your renamed cue and confirm playback resumes from it.
 - [ ] While parked, compare screen-on and locked playback. iOS or the embedded player may take over media buttons or suspend the web view. If that happens, reopen the screen to use the phone controls. For predictable offline playback, use Signal Run or an unprotected file.
 
 ## Repeat with the app in the background
@@ -63,10 +63,10 @@ Use **Test Log → Share → Save to Files** for a copy. Only share a reviewed l
 
 ## Check a playlist while parked
 
-- [ ] Choose **Try the Apollo playlist** in SoundCloud. It should open paused on track 1 with **Goodnight** at 2.3 seconds. Tap it and check that you hear the next part.
-- [ ] Use the upper right arrow. Track 2 should offer **Liftoff** at 11.7 seconds. Tap it and leave the set running. Track 3 should load its own **Houston replies** cue. Track 4 is a shorter cut and must have no such cue.
+- [ ] Open **Apollo Sounds** in SoundCloud after the import above. Choose track 1 if it resumed elsewhere. Look for **Goodnight** at 2.3 seconds. Tap it and check that you hear the next part.
+- [ ] Use **Tracks** to choose the next recording. Track 2 should offer **Liftoff** at 11.7 seconds. Tap it and leave the set running. Track 3 should load its own **Houston replies** cue. Track 4 is a shorter cut and must have no such cue.
 - [ ] On track 3, open the cue editor then let the song change. Verify that the editor closes and the new recording keeps its own marks. Reopen the playlist from the library and check the same recording is selected, paused.
-- [ ] Try **Next** between checkpoints and at the last cue, then compare the actual playhead with the remote counter. Screen, headset, wheel and lock-screen results must be recorded separately.
+- [ ] Try **Next** between checkpoints and at the last cue, then compare the actual playhead with the requested time in the native Test Log. Screen, headset, wheel and lock-screen results must be recorded separately.
 - [ ] Mark two songs. Copy a playlist invitation and open it in a second installation. Check that declining leaves the device unchanged. Accept it, try an unmarked track and edit one cue. Reopening the original invitation must preserve the listener’s edit.
 - [ ] In **Library → Packs**, review the included example, inspect its times, approve once and tap **Play included file**. Confirm the shared four cues and the 0:32 landing. Verify the Apollo set shows the same pack as its source. Clear each provider’s approvals separately, retaining saved shortcuts and personal marks.
 - [ ] Run the [Music and Files pack test](PLAYLISTS.md). For Apple Music use two existing playlists containing the same Music ID. Test an alternate recording with the same name and a device-only song. Record any unavailability separately from missing cues.

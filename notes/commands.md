@@ -1,5 +1,8 @@
 # Commands and verification
 
+- On iOS 26.5 Safari exposes the pressed Checkpoints tab as a switch. Match its exact accessibility label across versions. After an initial SoundCloud seek the widget can show Pause while buffering and then return to Play. Follow the prompt once and require measured progress beyond the selected time.
+- For the public playlist picker use a push with `[live-soundcloud]` in its message. Pull requests run the offline cases and simulated device library selection. The live suite also checks real SoundCloud metadata, per-recording persistence and playback.
+
 - In iPhone 17 Pro simulator run 52188915316, the in-app SoundCloud picker imported the NASA sets, confirmed a seek on track two, and reported the requested 3 s, 8 s, 3 s and 11 s values to iOS Now Playing. Physical wheel delivery remains untested.
 
 - Test the offline shell with `node --test web/tests/offline.test.cjs`. Sites redirects listen.html to /listen. An offline navigation must use a same-origin HTML response without the cached redirect chain.

@@ -61,10 +61,15 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         capture("Safari · my mark with Apollo field notes")
         tap(button("Playlists"), "return to the playlist library")
         tap(apollo, "reopen Apollo Sounds")
-        let marked = web.buttons.matching(NSPredicate(format: "label CONTAINS 'Checkpoints' AND label CONTAINS '4'")).firstMatch
+        // Safari exposes aria-pressed buttons as switches on iOS 26.
+        // Match the exact accessible title across both representations.
+        let marked = web.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Checkpoints · 4'")
+        ).firstMatch
         tap(marked, "show the saved checkpoint on the first recording", timeout: 40)
         XCTAssertTrue(personal.waitForExistence(timeout: 15))
         XCTAssertTrue(edit.waitForExistence(timeout: 15))
+        capture("Safari · reopened personal checkpoint")
         print("SOUNDCLOUD: Safari selected two NASA playlists, saved and reopened a personal mark")
     }
 
@@ -110,21 +115,34 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         let advancing = web.staticTexts.matching(
             NSPredicate(format: "label MATCHES '0:(09|1[0-8])[.][0-9]'")
         ).firstMatch
-        if !advancing.waitForExistence(timeout: 10) {
-            capture("Safari SoundCloud first play")
-            let listen = web.descendants(matching: .any).matching(
-                NSPredicate(format: "label ==[c] 'Listen in browser'")
-            ).firstMatch
-            if listen.exists && listen.isHittable {
+        // The widget may show Pause while it buffers at 0:08, then return
+        // to Play several seconds later. A single check can miss that change.
+        // Follow the visible prompt once and still require a later playhead.
+        let listen = web.descendants(matching: .any).matching(
+            NSPredicate(format: "label ==[c] 'Listen in browser'")
+        ).firstMatch
+        let play = button("Play")
+        var progressed = advancing.waitForExistence(timeout: 6)
+        if !progressed { capture("Safari SoundCloud first play") }
+        var usedListen = false
+        var usedPlay = false
+        let deadline = Date().addingTimeInterval(48)
+        while !progressed && Date() < deadline {
+            if !usedListen && listen.exists && listen.isHittable {
                 listen.tap()
-            } else if button("Play").exists && button("Play").isHittable {
-                button("Play").tap()
+                usedListen = true
+                print("SOUNDCLOUD: Safari requested Listen in browser")
+            } else if !usedPlay && play.exists && play.isEnabled && play.isHittable {
+                play.tap()
+                usedPlay = true
+                print("SOUNDCLOUD: Safari required a second user gesture after the seek")
             }
-            if !advancing.waitForExistence(timeout: 15) {
-                capture("Safari SoundCloud stalled")
-                print(safari.debugDescription)
-                return XCTFail("SoundCloud did not advance from the 0:08 checkpoint in Safari.")
-            }
+            progressed = advancing.waitForExistence(timeout: 4)
+        }
+        guard progressed else {
+            capture("Safari SoundCloud stalled")
+            print(safari.debugDescription)
+            return XCTFail("SoundCloud did not advance from the 0:08 checkpoint in Safari.")
         }
         capture("Safari SoundCloud playback")
         print("SOUNDCLOUD: Safari playhead advanced after tapping the 0:08 cue")
