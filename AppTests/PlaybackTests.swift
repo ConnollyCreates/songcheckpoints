@@ -299,10 +299,21 @@ final class PlaybackTests: XCTestCase {
         let service = PlayerService.shared
         service.playDemo()
         defer { service.stopSession() }
-        try await eventually("play") { service.isPlaying }
+        try await eventually("audio started before paused scrub") {
+            service.isPlaying && service.direct.currentTime().seconds > 0.08
+        }
         service.togglePlayPause()
+        try await eventually("paused before scrub") { !service.isPlaying && service.direct.rate == 0 }
         service.scrub(to: 15.50)
+        XCTAssertEqual(service.position, 15.5, accuracy: 0.03)
+        // An AVPlayer seek completes asynchronously. Measure drift only once
+        // the actual media clock has reached the requested position.
+        try await eventually("media clock at 15.5 while paused", timeout: 5) {
+            abs(service.direct.currentTime().seconds - 15.5) < 0.03 && service.direct.rate == 0
+        }
         try await Task.sleep(for: .milliseconds(650))
+        XCTAssertFalse(service.isPlaying)
+        XCTAssertEqual(service.direct.rate, 0)
         XCTAssertEqual(service.direct.currentTime().seconds, 15.5, accuracy: 0.03)
         service.nextCheckpoint(source: .app)
         try await eventually("first cue after paused scrub", timeout: 2) {

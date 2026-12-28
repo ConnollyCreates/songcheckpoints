@@ -58,6 +58,11 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         }
         let edit = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit Checkpoint'")).firstMatch
         XCTAssertTrue(edit.waitForExistence(timeout: 12))
+        tap(edit, "edit my new checkpoint")
+        tap(button("+1s"), "nudge my checkpoint one second")
+        tap(button("Save"), "save the edited time")
+        let playSaved = button("Play Checkpoint 1 at 0:01.0")
+        XCTAssertTrue(playSaved.waitForExistence(timeout: 12))
         capture("Safari · my mark with Apollo field notes")
         tap(button("Playlists"), "return to the playlist library")
         tap(apollo, "reopen Apollo Sounds")
@@ -69,8 +74,12 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         tap(marked, "show the saved checkpoint on the first recording", timeout: 40)
         XCTAssertTrue(personal.waitForExistence(timeout: 15))
         XCTAssertTrue(edit.waitForExistence(timeout: 15))
+        XCTAssertTrue(playSaved.waitForExistence(timeout: 12))
         capture("Safari · reopened personal checkpoint")
-        print("SOUNDCLOUD: Safari selected two NASA playlists, saved and reopened a personal mark")
+        tap(playSaved, "play from the saved one-second mark")
+        verifyAdvance(in: safari, matching: "0:(0[2-9]|1[0-2])[.][0-9]")
+        capture("Safari · playback from the reopened checkpoint")
+        print("SOUNDCLOUD: Safari imported both sets, edited and reopened a personal mark and played past it")
     }
 
     @MainActor
@@ -112,16 +121,34 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         // A position of 8.0 alone could be an optimistic label. Insist on
         // seeing the actual progress value advance after selecting the row.
         cue.tap()
+        verifyAdvance(in: safari, matching: "0:(09|1[0-8])[.][0-9]")
+        capture("Safari SoundCloud playback")
+        print("SOUNDCLOUD: Safari playhead advanced after tapping the 0:08 cue")
+        let change = button("Library")
+        XCTAssertTrue(change.waitForExistence(timeout: 8))
+        change.tap()
+        XCTAssertTrue(sample.waitForExistence(timeout: 18))
+    }
+
+    @MainActor
+    private func verifyAdvance(in safari: XCUIApplication, matching pattern: String) {
+        let web = safari.webViews.firstMatch
+        func capture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
         let advancing = web.staticTexts.matching(
-            NSPredicate(format: "label MATCHES '0:(09|1[0-8])[.][0-9]'")
+            NSPredicate(format: "label MATCHES %@", pattern)
         ).firstMatch
-        // The widget may show Pause while it buffers at 0:08, then return
+        // The widget may show Pause while it buffers at a cue, then return
         // to Play several seconds later. A single check can miss that change.
         // Follow the visible prompt once and still require a later playhead.
         let listen = web.descendants(matching: .any).matching(
             NSPredicate(format: "label ==[c] 'Listen in browser'")
         ).firstMatch
-        let play = button("Play")
+        let play = web.buttons["Play"].firstMatch
         var progressed = advancing.waitForExistence(timeout: 6)
         if !progressed { capture("Safari SoundCloud first play") }
         var usedListen = false
@@ -142,14 +169,8 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         guard progressed else {
             capture("Safari SoundCloud stalled")
             print(safari.debugDescription)
-            return XCTFail("SoundCloud did not advance from the 0:08 checkpoint in Safari.")
+            return XCTFail("SoundCloud did not advance from the selected checkpoint in Safari.")
         }
-        capture("Safari SoundCloud playback")
-        print("SOUNDCLOUD: Safari playhead advanced after tapping the 0:08 cue")
-        let change = button("Library")
-        XCTAssertTrue(change.waitForExistence(timeout: 8))
-        change.tap()
-        XCTAssertTrue(sample.waitForExistence(timeout: 18))
     }
 }
 #endif

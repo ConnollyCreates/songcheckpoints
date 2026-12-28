@@ -1,5 +1,7 @@
 # Commands and verification
 
+- Test paused scrubs by observing both the immediate target and the AVPlayer clock at 15.5 seconds before the 650 ms hold. The live Safari test edits a personal mark to one second, reopens it and plays past it in the playlist interface.
+
 - A dialog close event can arrive after the next invitation or removal has opened. Keep the new choice while the dialog is open. Both cases reproduced before the fix and passed in Chromium and WebKit with `npx playwright test -c tests/playwright.config.cjs playlists.spec.cjs -g immediately` from web/.
 
 - On iOS 26.5 Safari exposes the pressed Checkpoints tab as a switch. Match its exact accessibility label across versions. After an initial SoundCloud seek the widget can show Pause while buffering and then return to Play. Follow the prompt once and require measured progress beyond the selected time.
