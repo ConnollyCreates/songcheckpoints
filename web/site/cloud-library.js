@@ -213,7 +213,8 @@ function create({host,records,open,warning}){
     if(offer)open(offer.url,{offer});
   };
   $('decline').onclick=()=>$('incoming').close();
-  $('incoming').onclose=()=>{pending=null};
+  // Closing is asynchronous. A newly opened review owns its own selection.
+  $('incoming').onclose=()=>{if(!$('incoming').open)pending=null};
   function invite(s){
     if(!s?.isSet||!s.source?.id)return;
     const ids=new Set(s.list.map(t=>'soundcloud:'+t?.id));

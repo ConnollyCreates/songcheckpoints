@@ -289,6 +289,52 @@ test('a provider skipping the chosen track shows what happened and a way to open
  await seekAndMark(p,3800)
  expect(Object.keys(await read(p,marksKey))).toEqual(['42'])
 })
+test('declining and immediately reopening an invitation keeps the active review intact',async({page:p})=>{
+ await search(p,first);await ready(p);await seekAndMark(p,3600)
+ await tap(p,'#share-set')
+ const url=await p.locator('#invite-code').inputValue()
+ expect(url).toContain('#cloud=')
+ await tap(p,'#close-invite');await tap(p,'#change')
+ await search(p,url)
+ await expect(p.locator('#incoming')).toBeVisible()
+ const before=p.external.length
+ // HTML dialogs fire close on a later frame. A second invitation can already
+ // be open when the first one's close fires, including on hash navigation.
+ await p.evaluate(url=>new Promise(resolve=>{
+   const dialog=document.getElementById('incoming')
+   dialog.addEventListener('close',()=>resolve(),{once:true})
+   document.getElementById('decline').click()
+   document.getElementById('link').value=url
+   document.getElementById('form').requestSubmit()
+ }),url)
+ await expect(p.locator('#incoming')).toBeVisible()
+ expect(p.external.length).toBe(before)
+ await tap(p,'#receive');await ready(p)
+ await expect(p.locator('#track-title')).toHaveText('Live opening')
+ await tap(p,'#marksMode')
+ await expect(p.locator('#source-info')).toHaveText('My checkpoints')
+ await expect(p.locator('#marks')).toContainText('0:03.6')
+})
+
+test('cancelling and immediately opening a different removal keeps the new choice',async({page:p})=>{
+ await search(p,first);await ready(p);await seekAndMark(p,4500)
+ await tap(p,'#next-song')
+ await expect(p.locator('#song-picker')).toHaveValue('1')
+ await seekAndMark(p,7300);await tap(p,'#change')
+ await expect(p.locator('#recordings .forget')).toHaveCount(2)
+ await tap(p,'#recordings .forget[aria-label="Forget Live opening"]')
+ await p.evaluate(()=>new Promise(resolve=>{
+   const dialog=document.getElementById('confirm')
+   dialog.addEventListener('close',()=>resolve(),{once:true})
+   document.getElementById('keep').click()
+   document.querySelector('#recordings .forget[aria-label="Forget Same title"]').click()
+ }))
+ await expect(p.locator('#forget-title')).toHaveText('Same title')
+ await tap(p,'#forget')
+ await expect(p.locator('#recordings .forget')).toHaveCount(1)
+ expect(Object.keys(await read(p,marksKey))).toEqual(['41'])
+})
+
 test('links to the original friends player and legacy invites still work',async({page:p})=>{
  await tap(p,'#examples')
  await expect(p).toHaveURL(/listen\.html(?:#player)?$/)

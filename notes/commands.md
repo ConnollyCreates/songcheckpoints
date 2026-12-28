@@ -1,5 +1,7 @@
 # Commands and verification
 
+- A dialog close event can arrive after the next invitation or removal has opened. Keep the new choice while the dialog is open. Both cases reproduced before the fix and passed in Chromium and WebKit with `npx playwright test -c tests/playwright.config.cjs playlists.spec.cjs -g immediately` from web/.
+
 - On iOS 26.5 Safari exposes the pressed Checkpoints tab as a switch. Match its exact accessibility label across versions. After an initial SoundCloud seek the widget can show Pause while buffering and then return to Play. Follow the prompt once and require measured progress beyond the selected time.
 - For the public playlist picker use a push with `[live-soundcloud]` in its message. Pull requests run the offline cases and simulated device library selection. The live suite also checks real SoundCloud metadata, per-recording persistence and playback.
 

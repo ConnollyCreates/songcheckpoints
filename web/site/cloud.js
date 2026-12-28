@@ -79,7 +79,7 @@ $('forget').onclick=()=>{
   }
   $('confirm').close();
 };
-$('confirm').onclose=()=>{forgetting=null};
+$('confirm').onclose=()=>{if(!$('confirm').open)forgetting=null};
 function storePoints(s){
   if(s!==session||!s.track)return;
   const {id,link,title}=s.track;
