@@ -23,11 +23,11 @@ enum TriggerMode: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .remoteHandlers:
-            return "One song in the queue. Next/Previous should reach our handlers. If iOS handles them instead, the app reloads the song at the right checkpoint."
+            return "Ask iOS for Next and Previous. Music can still handle those buttons itself."
         case .cloneQueue:
-            return "The same song is queued many times. A wheel press makes iOS move to an identical copy; the app notices and seeks it to the checkpoint."
+            return "Queue copies of one song. If iOS advances to a copy, Checkpoints looks for the next marked moment."
         case .both:
-            return "Handlers registered and copies queued. The Test Log shows which path fired: \"REMOTE … handler fired\" or \"DETECT … system skip\"."
+            return "Try both methods. The Test Log shows REMOTE for a button event and DETECT for a change in the Music queue."
         }
     }
 

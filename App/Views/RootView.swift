@@ -5,9 +5,22 @@ enum AppTab: Hashable {
 }
 
 struct RootView: View {
+    @ObservedObject private var soundCloud = SoundCloudInbox.shared
     @State private var tab: AppTab = .library
 
     var body: some View {
+#if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-CheckpointPickerFixture") {
+            PlaylistSelectionHarness()
+        } else {
+            mainTabs
+        }
+#else
+        mainTabs
+#endif
+    }
+
+    private var mainTabs: some View {
         TabView(selection: $tab) {
             NowPlayingView()
                 .tabItem { Label("Now Playing", systemImage: "play.circle.fill") }
@@ -24,6 +37,18 @@ struct RootView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
+        }
+        .sheet(item: $soundCloud.request) { request in
+            SoundCloudView(incomingLink: request.link)
+                .id(request.id)
+                .presentationDragIndicator(.visible)
+        }
+        .safeAreaInset(edge: .top) {
+            if Persistence.isTemporary {
+                Text("Storage unavailable. New checkpoints will last until the app closes.")
+                    .font(.caption.bold()).padding(8)
+                    .frame(maxWidth: .infinity).background(.orange.opacity(0.2))
+            }
         }
     }
 }

@@ -69,23 +69,29 @@ public enum JumpEngine {
         from position: Double,
         checkpoints: [Double],
         duration: Double?,
-        policy: JumpPolicy = .default
+        policy: JumpPolicy = .default,
+        count: Int = 1
     ) -> JumpAction {
-        let position = sanitize(position)
+        var position = sanitize(position)
         let points = normalize(checkpoints, duration: duration)
+        let presses = min(max(count, 1), 100)
 
         if points.isEmpty {
-            let target = position + policy.skipInterval
+            let target = position + policy.skipInterval * Double(presses)
             if let duration, duration.isFinite, duration > 0, target > duration - policy.endPadding {
                 return .nextSong
             }
             return .seek(to: target)
         }
 
-        if let target = points.first(where: { $0 > position + policy.forwardEpsilon }) {
-            return .seek(to: target)
+        // One sample can span several copies if the buttons outpace the poll.
+        for _ in 0..<presses {
+            guard let target = points.first(where: { $0 > position + policy.forwardEpsilon }) else {
+                return .nextSong
+            }
+            position = target
         }
-        return .nextSong
+        return .seek(to: position)
     }
 
     /// Decide what Previous does from `position`.
@@ -94,18 +100,22 @@ public enum JumpEngine {
     public static func previous(
         from position: Double,
         checkpoints: [Double],
-        policy: JumpPolicy = .default
+        policy: JumpPolicy = .default,
+        count: Int = 1
     ) -> JumpAction {
-        let position = sanitize(position)
+        var position = sanitize(position)
         let points = normalize(checkpoints)
 
-        if let target = points.last(where: { $0 <= position - policy.previousGrace }) {
-            return .seek(to: target)
+        for _ in 0..<min(max(count, 1), 100) {
+            if let target = points.last(where: { $0 <= position - policy.previousGrace }) {
+                position = target
+            } else if position < policy.restartThreshold {
+                return .previousSong
+            } else {
+                position = 0
+            }
         }
-        if position < policy.restartThreshold {
-            return .previousSong
-        }
-        return .seek(to: 0)
+        return .seek(to: position)
     }
 
     private static func sanitize(_ value: Double) -> Double {
@@ -128,7 +138,7 @@ public enum CheckpointMath {
     /// Keeps a time inside [0, duration - 0.5] and rounds to 0.01s so stored values stay tidy.
     public static func clamp(_ time: Double, duration: Double?) -> Double {
         var value = time.isFinite ? time : 0
-        if let duration, duration.isFinite, duration > 0.5 {
+        if let duration, duration.isFinite, duration > 0 {
             value = min(value, duration - 0.5)
         }
         value = max(0, value)

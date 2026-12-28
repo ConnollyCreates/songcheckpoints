@@ -19,6 +19,13 @@ final class PressPredictorTests: XCTestCase {
         XCTAssertEqual(predictor.effectivePosition(reported: 62, now: 12), 62)
     }
 
+    func testPausedSeekDoesNotAdvance() {
+        var predictor = PressPredictor()
+        predictor.recordJump(to: 15.5, at: 10)
+        XCTAssertEqual(predictor.effectivePosition(reported: 3, now: 10.8, playing: false), 15.5)
+        XCTAssertEqual(predictor.effectivePosition(reported: 15.6, now: 12, playing: false), 15.6)
+    }
+
     func testClockGoingBackwardsIsIgnored() {
         var predictor = PressPredictor()
         predictor.recordJump(to: 60, at: 10)

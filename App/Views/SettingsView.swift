@@ -16,6 +16,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                ReminderSection()
+                Section("Wheel test & files") {
+                    LabeledContent("Output", value: player.output)
+                    Text("Start Signal Run or an imported recording. While parked, try Next on your lock screen and then on the wheel. Look for “remote” on Now Playing.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section {
                     Picker("Mode", selection: $mode) {
                         ForEach(TriggerMode.allCases) { option in
@@ -30,9 +36,9 @@ struct SettingsView: View {
                     }
                     Toggle("Activate audio session", isOn: $activateAudioSession)
                 } header: {
-                    Text("Steering-wheel test")
+                    Text("Apple Music wheel test")
                 } footer: {
-                    Text("Changing these reloads the current song at the same spot. Leave the audio session off unless the test plan says to flip it.")
+                    Text("These settings affect the Apple Music queue only. Changing them reloads that song. Keep the app visible during this test.")
                 }
 
                 Section("Checkpoints") {
@@ -42,7 +48,7 @@ struct SettingsView: View {
 
                 Section {
                     SiriTipView(intent: NextCheckpointIntent())
-                    Text("Also try: “Previous drop in Checkpoints”, “Mark this in Checkpoints”. To use a double-tap on the back of the phone: Settings → Accessibility → Touch → Back Tap → Next Drop.")
+                    Text("With a song open, try “Previous drop in Checkpoints” or “Mark this in Checkpoints”. You can also assign a shortcut in Settings → Accessibility → Touch → Back Tap.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -51,7 +57,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
-                    LabeledContent("Player", value: "MediaPlayer application queue")
+                    LabeledContent("Player", value: player.currentSong == nil ? "Choose a song" : player.engineLabel)
                 }
             }
             .navigationTitle("Settings")

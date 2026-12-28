@@ -12,10 +12,72 @@ jobs:
   logic-tests:
     name: Checkpoint logic tests
     runs-on: macos-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Run CheckpointCore tests
         run: swift test --package-path Packages/CheckpointCore
+      - name: Compare browser and Swift jump rules at timing boundaries
+        shell: bash
+        run: |
+          swiftc Packages/CheckpointCore/Sources/CheckpointCore/{JumpEngine,TimeFormat}.swift \
+            web/tests/parity/main.swift -o "$RUNNER_TEMP/checkpoint-cases"
+          "$RUNNER_TEMP/checkpoint-cases" | node web/tests/parity/compare.mjs
+
+  webkit:
+    name: Safari fallback in WebKit
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install webkit
+      - run: npm run test:webkit
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebKit-screens
+          path: |
+            web/shots/
+            web/test-results/**/test-failed-*.png
+          if-no-files-found: warn
+
+  simulator:
+    name: Play and edit on iPhone Simulator
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Test on an installed iPhone runtime
+        env:
+          SC_LONG_TEST: ${{ contains(github.event.head_commit.message, '[background-test]') && '1' || '0' }}
+          SC_OTHER_IPHONE: ${{ contains(github.event.head_commit.message, '[second-iphone]') && '1' || '0' }}
+          SC_LIVE_TEST: ${{ contains(github.event.head_commit.message, '[live-soundcloud]') && '1' || '0' }}
+        run: bash scripts/test-iphone.sh
+      - name: Save simulator test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-simulator
+          path: |
+            simulator.log
+            evidence/
+          if-no-files-found: warn
 
   ios-build:
     name: Build unsigned iPhone app
@@ -69,6 +131,9 @@ jobs:
           cp -R "$APP" ipa/Payload/
           (cd ipa && zip -qry ../SongCheckpoints-unsigned.ipa Payload)
           ls -lh SongCheckpoints-unsigned.ipa
+
+      - name: Verify device architecture, audio, permission and shortcut metadata
+        run: python3 scripts/verify-ipa.py SongCheckpoints-unsigned.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

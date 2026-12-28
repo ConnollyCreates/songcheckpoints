@@ -12,8 +12,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.6.4"
+    CURRENT_PROJECT_VERSION: "15"
 
 packages:
   CheckpointCore:
@@ -25,6 +25,9 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: web/friends
+        includes: [index.html, profiles.js, collections.js, playlists.css, cloud.js, cloud-library.js, catalog.js, sc-track.js, rules.js, player.css, cloud.css, icon-192.png, icon-180.png, night.svg, coast.svg, signal.svg, app.webmanifest]
+        buildPhase: resources
     dependencies:
       - package: CheckpointCore
     info:
@@ -35,6 +38,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         NSAppleMusicUsageDescription: Checkpoints plays songs from your Music library so you can jump between the moments you save.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:
@@ -44,6 +49,30 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.connollycreates.songcheckpoints
         TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  SongCheckpointsTests:
+    platform: iOS
+    type: bundle.unit-test
+    sources: [AppTests]
+    dependencies:
+      - target: SongCheckpoints
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.connollycreates.songcheckpoints.tests
+
+  SongCheckpointsUITests:
+    platform: iOS
+    type: bundle.ui-testing
+    sources: [UITests]
+    dependencies:
+      - target: SongCheckpoints
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.connollycreates.songcheckpoints.uitests
+        TEST_TARGET_NAME: SongCheckpoints
 
 schemes:
   SongCheckpoints:
@@ -52,5 +81,10 @@ schemes:
         SongCheckpoints: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - SongCheckpointsTests
+        - SongCheckpointsUITests
     archive:
       config: Release

@@ -82,4 +82,42 @@ final class SkipDetectorTests: XCTestCase {
         _ = detector.ingest(sample(0, nil, nil))
         XCTAssertNil(detector.ingest(sample(0.25, 0, 0)))
     }
+
+    func testSecondClonePressIsNotSwallowedDuringFirstSeek() {
+        var detector = SkipDetector()
+        _ = detector.ingest(sample(0, 0, 10))
+        XCTAssertEqual(detector.ingest(sample(0.1, 1, 0)), .systemNext(fromPosition: 10))
+        detector.noteSeek(at: 0.11)
+        _ = detector.ingest(sample(0.2, 1, 30))
+        XCTAssertEqual(detector.ingest(sample(0.3, 2, 0)), .systemNext(fromPosition: 30))
+    }
+
+    func testSeekOnlyMutesSameEntryRestart() {
+        var detector = SkipDetector()
+        _ = detector.ingest(sample(0, 3, 125))
+        detector.noteSeek(at: 0.1)
+        XCTAssertNil(detector.ingest(sample(0.25, 3, 0.1)))
+        XCTAssertEqual(detector.ingest(sample(0.5, 2, 0.0)), .systemPrevious(fromPosition: 0.1))
+    }
+
+    func testCoalescedWheelPressesRetainTheirCount() {
+        var detector = SkipDetector()
+        _ = detector.ingest(sample(0, 1, 20))
+        XCTAssertEqual(detector.ingest(sample(0.2, 3, 0)), .systemNext(fromPosition: 20, count: 2))
+        XCTAssertEqual(detector.ingest(sample(0.4, 1, 0)), .systemPrevious(fromPosition: 0, count: 2))
+    }
+
+    func testTransientUnknownClockKeepsLastPositionForSameEntry() {
+        var detector = SkipDetector()
+        _ = detector.ingest(sample(0, 0, 80))
+        XCTAssertNil(detector.ingest(sample(0.1, 0, nil)))
+        XCTAssertEqual(detector.ingest(sample(0.2, 1, 0)), .systemNext(fromPosition: 80))
+    }
+
+    func testTransientUnknownClockNearEndDoesNotTurnFinishIntoNextPress() {
+        var detector = SkipDetector()
+        _ = detector.ingest(sample(0, 1, 199))
+        _ = detector.ingest(sample(0.1, 1, .nan))
+        XCTAssertEqual(detector.ingest(sample(0.2, nil, nil)), .naturalEnd)
+    }
 }

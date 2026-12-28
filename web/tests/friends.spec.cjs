@@ -1,0 +1,146 @@
+const {test,expect}=require('@playwright/test')
+const path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto')
+const file=path.resolve(__dirname,'../../AppTests/SignalSample.mp3')
+const now=p=>p.locator('audio').evaluate(a=>a.currentTime)
+test.beforeEach(async({page})=>{
+  page.errors=[]
+  page.on('pageerror',e=>page.errors.push(e.message))
+  await page.goto('/friends/listen.html')
+  await expect(page.locator('#play')).toBeEnabled()
+})
+test.afterEach(async({page})=>expect(page.errors).toEqual([]))
+
+test('friends · MP3 plays, stores a mark, seeks in both directions and survives reload',async({page:p})=>{
+  await p.locator('#play').tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(.6)
+  await p.locator('#drop').tap()
+  await p.locator('#play').tap()
+  await expect(p.locator('#marks')).toContainText('Moment 1')
+  await p.reload()
+  await expect(p.locator('#play')).toBeEnabled()
+  await expect(p.locator('#marks')).toContainText('Moment 1')
+  await p.locator('[data-time="16"]').tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(16.1)
+  await p.locator('#next').tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(32)
+  await p.locator('#prev').tap()
+  await expect.poll(()=>now(p)).toBeLessThan(19)
+  await expect.poll(()=>now(p)).toBeGreaterThan(16)
+  await p.locator('#libraryTab').tap()
+  await p.locator('[data-id="coast"]').tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(.6)
+  await expect(p.locator('#title')).toHaveText('Coastline')
+})
+
+test('friends · import, seek, and reopen a saved recording without uploading it',async({page:p})=>{
+  const uploaded=[]
+  p.on('request',r=>{if(r.method()!=='GET'&&r.method()!=='HEAD')uploaded.push(r.url())})
+  await p.locator('#libraryTab').tap()
+  await p.locator('#files').setInputFiles(file)
+  await expect(p.locator('#title')).toHaveText('SignalSample')
+  await p.locator('#play').tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(.45)
+  await p.locator('#drop').tap()
+  await expect(p.locator('#marks')).toContainText('Moment 1')
+  await p.reload()
+  await expect(p.locator('#title')).toHaveText('SignalSample')
+  await p.locator('[data-time]').first().tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(.25)
+  await expect(p.locator('audio')).toHaveJSProperty('paused',false)
+  expect(uploaded).toEqual([])
+})
+test('friends · check version, time a moment, link only seconds, confirm guide sharing',async({page:p,browser})=>{
+  await p.locator('#browseTab').tap()
+  await p.locator('#catalogQuery').fill('the cure')
+  await p.locator('[data-sheet]').first().tap()
+  await expect(p.locator('#saveSheet')).toBeDisabled()
+  await p.locator('#confirmVersion').check()
+  await p.locator('#saveSheet').tap()
+  await p.locator('#manualTime').fill('0:02')
+  await p.locator('#syncTime').tap()
+  await expect(p.locator('#guideClock')).toHaveText(/^0:0[3-8]/)
+  await p.locator('#guideDrop').tap()
+  await expect(p.locator('#guideMarks')).toContainText('Moment 1')
+  await expect(p.locator('audio')).toHaveJSProperty('paused',true)
+  await p.locator('#guideMarks [data-time]').first().tap()
+  await expect(p.locator('#launchSeek')).toHaveAttribute('href',/^shortcuts:\/\/run-shortcut\?name=CheckpointSeek&input=text&text=\d+$/)
+  await p.locator('#doneDialog').tap()
+  await p.locator('#shareGuide').tap()
+  const invite=await p.locator('#invite').inputValue()
+  expect(invite).toContain('#guide=')
+  const q=await browser.newPage({viewport:{width:320,height:568}})
+  try {
+    await q.goto(invite)
+    await expect(q.locator('#acceptGuide')).toBeDisabled()
+    await q.locator('#confirmInvite').check()
+    await q.locator('#acceptGuide').click()
+    await expect(q.locator('#guideMarks')).toContainText('Moment 1')
+  } finally {await q.close()}
+})
+test('friends · both downloads match the checked single-Seek archives',async({page})=>{
+  await page.locator('#install').tap()
+  for (const [name,digest] of Object.entries({
+    Jump45:'c41b229092158601dff5edbc7eed4c1dafecec4a94f11022fa885ce14774e799',
+    CheckpointSeek:'22f5e3d8d727ba69212bb5cc7265a6b765b6b506d21f6ddea7f4aae018979e0b'
+  })){
+    await expect(page.locator('#install'+name)).toHaveAttribute('download',name+'.shortcut')
+    const data=fs.readFileSync(path.join(__dirname,'../friends/'+name+'.shortcut'))
+    expect(data.slice(0,4).toString()).toBe('AEA1')
+    expect(crypto.createHash('sha256').update(data).digest('hex')).toBe(digest)
+  }
+})
+
+test('friends · a slow catalog never takes the listener out of Settings',async({page:p})=>{
+  let resume
+  const gate=new Promise(resolve=>{resume=resolve})
+  await p.route('**/demo.json',async route=>{await gate;await route.continue()})
+  await p.reload()
+  await p.locator('#settingsTab').tap()
+  await expect(p.locator('#feedbackForm')).toBeVisible()
+  resume()
+  await expect(p.locator('audio')).toHaveAttribute('src',/^(blob:|.*night\.mp3)/)
+  await expect(p.locator('#feedbackForm')).toBeVisible()
+  await p.locator('#feedbackForm').tap()
+  await p.selectOption('#rating-music','both')
+  const report=await p.locator('#resultText').inputValue()
+  expect(report).toMatch(/Apple Music.*0:45/)
+  expect(report).not.toContain('Night Drive')
+})
+test('friends · rapid user presses survive a temporarily unseekable player',async({page:p})=>{
+  await p.locator('#play').tap()
+  await expect.poll(()=>now(p)).toBeGreaterThan(.1)
+  await p.locator('#play').tap()
+  await p.evaluate(()=>{
+    const audio=document.querySelector('audio')
+    const real=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime')
+    const until=performance.now()+420
+    Object.defineProperty(audio,'currentTime',{
+      configurable:true,
+      get(){return real.get.call(this)},
+      set(v){if(performance.now()>=until)real.set.call(this,v)}
+    })
+    for(let i=0;i<3;i++)document.getElementById('next').click()
+  })
+  await expect.poll(()=>now(p)).toBeGreaterThanOrEqual(32)
+  expect(await now(p)).toBeLessThan(38)
+})
+test('friends · gesture navigation and artist index work with the entire guide pack',async({page:p})=>{
+  const guides=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../friends/salami.json'),'utf8'))
+  expect(guides.length).toBe(1092)
+  expect(guides.reduce((n,t)=>n+t.points.length,0)).toBe(10501)
+  await p.locator('#settingsTab').tap()
+  await p.locator('#restoreFile').setInputFiles({
+    name:'guides.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'marks2',tracks:[],guides}))
+  })
+  await p.locator('#merge').tap()
+  await expect(p.locator('#totals')).toHaveText('1095 tracks')
+  await p.locator('#order').tap()
+  await p.locator('#order').tap()
+  await p.getByRole('button',{name:'Jump to Y',exact:true}).tap()
+  await expect.poll(()=>p.evaluate(()=>document.activeElement.querySelector('small')?.textContent)).toMatch(/^Y/)
+  const start=await p.evaluate(()=>scrollY)
+  await p.evaluate(()=>document.activeElement.click())
+  await expect(p.locator('#guideClock')).toBeVisible()
+  await p.locator('#libraryTab').tap()
+  expect(Math.abs(await p.evaluate(()=>scrollY)-start)).toBeLessThan(60)
+})
