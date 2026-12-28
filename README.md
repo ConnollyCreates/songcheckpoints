@@ -1,6 +1,6 @@
 # Song Checkpoints
 
-Save moments inside a song and return to them with Next and Previous. The iPhone test build (0.6.3, iOS 17+) and [public web pilot](https://song-checkpoints-listen.vastcarol128.chatgpt.site/) open with playlists. Test car controls while parked.
+Save moments inside a song and return to them with Next and Previous. The iPhone test build (0.6.4, iOS 17+) and [public web pilot](https://song-checkpoints-listen.vastcarol128.chatgpt.site/) open with playlists. Test car controls while parked.
 
 ## Import your playlists
 

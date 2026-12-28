@@ -57,10 +57,19 @@ final class LiveSoundCloudSafariTests: XCTestCase {
             return XCTFail("The widget did not confirm the new mark")
         }
         let edit = web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit Checkpoint'")).firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 12))
-        tap(edit, "edit my new checkpoint")
-        tap(button("+1s"), "nudge my checkpoint one second")
-        tap(button("Save"), "save the edited time")
+        XCTAssertTrue(edit.waitForExistence(timeout: 25))
+        let quickEdit = button("Edit saved checkpoint at 0:00.0")
+        guard quickEdit.waitForExistence(timeout: 45) else {
+            print(safari.debugDescription)
+            return XCTFail("Expected an Edit action beside the saved timestamp")
+        }
+        XCTAssertTrue(quickEdit.isHittable, "Editing the last drop must not require a scroll")
+        capture("Safari · edit beside the saved time")
+        quickEdit.tap()
+        // Accessibility snapshots on a busy hosted simulator can pause for
+        // more than 25 seconds while a web dialog opens or closes.
+        tap(button("+1s"), "nudge my checkpoint one second", timeout: 75)
+        tap(button("Save"), "save the edited time", timeout: 55)
         let playSaved = button("Play Checkpoint 1 at 0:01.0")
         XCTAssertTrue(playSaved.waitForExistence(timeout: 12))
         capture("Safari · my mark with Apollo field notes")
@@ -75,6 +84,13 @@ final class LiveSoundCloudSafariTests: XCTestCase {
         XCTAssertTrue(personal.waitForExistence(timeout: 15))
         XCTAssertTrue(edit.waitForExistence(timeout: 15))
         XCTAssertTrue(playSaved.waitForExistence(timeout: 12))
+        // Safari sometimes places the first row behind the bottom toolbar.
+        // Use an ordinary swipe in the gutter so the saved row is in view.
+        if playSaved.frame.maxY > safari.frame.height - 98 || !playSaved.isHittable {
+            let from = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.035, dy: 0.76))
+            let to = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.035, dy: 0.47))
+            from.press(forDuration: 0.08, thenDragTo: to)
+        }
         capture("Safari · reopened personal checkpoint")
         tap(playSaved, "play from the saved one-second mark")
         verifyAdvance(in: safari, matching: "0:(0[2-9]|1[0-2])[.][0-9]")

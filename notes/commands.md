@@ -1,5 +1,7 @@
 # Commands and verification
 
+- The iPhone Safari test requires the fresh mark’s Edit action to be hittable before scrolling, then swipes to reach the saved row after reopening. In `web/`, run `npx playwright test -c tests/playwright.config.cjs playlists.spec.cjs -g "quick edit|saved checkpoint|earlier remote|short screen"` to check layout and a remote drop during editing.
+
 - Test paused scrubs by observing both the immediate target and the AVPlayer clock at 15.5 seconds before the 650 ms hold. The live Safari test edits a personal mark to one second, reopens it and plays past it in the playlist interface.
 
 - A dialog close event can arrive after the next invitation or removal has opened. Keep the new choice while the dialog is open. Both cases reproduced before the fix and passed in Chromium and WebKit with `npx playwright test -c tests/playwright.config.cjs playlists.spec.cjs -g immediately` from web/.

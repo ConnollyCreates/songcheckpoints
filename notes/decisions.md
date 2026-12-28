@@ -33,6 +33,8 @@
 
 ## Exact recordings and playlists
 
+- Put Edit next to the saved time under Drop checkpoint. A second mark can arrive through Siri while the editor is open. After sorting, locate the original time again before applying an edit or deletion.
+
 - The primary Music flow is a multi-select playlist chooser using the phone’s Music account. Import stores playlist IDs only. A song tap resolves its recording key and occurrence in the current order. Removing a selection never deletes cues.
 
 - The owner prioritized community or creator checkpoints for the exact recording across listening setups. Keep each service in its own playback session and load matching marks without an automatic seek.

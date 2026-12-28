@@ -123,6 +123,9 @@ input[type=search]{height:44px;min-height:44px;padding:8px 14px;background:var(-
 #player #play{background:var(--text);box-shadow:none;width:64px;height:64px;color:var(--deep)}
 #player #drop{background:var(--mint);border:none;color:#17210a;font-size:1.02rem;font-weight:690;border-radius:14px;min-height:53px}
 #player #status{font-size:.89rem;min-height:21px;margin:10px 0 14px}
+#player #status[data-type=saved]{display:flex;align-items:center;justify-content:center;gap:6px;margin:0;min-height:45px;scroll-margin-bottom:calc(10px + env(safe-area-inset-bottom))}
+.editSaved{color:var(--mint);gap:5px;min-height:44px;padding:0 9px;font-weight:650;flex:none}
+.editSaved svg{height:17px;width:17px}
 #switcher{display:flex;padding:4px;gap:5px;border-radius:15px;background:#1a1d24;margin:6px auto 12px}
 #switcher button{flex:1;min-height:41px;border-radius:11px;color:var(--muted);font-weight:600;font-size:.92rem}
 #switcher button[aria-pressed=true]{background:#363a45;color:#fff}

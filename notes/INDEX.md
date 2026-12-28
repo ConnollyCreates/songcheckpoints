@@ -1,6 +1,6 @@
 # Notes index
 
-- [Friends pilot](../docs/FRIENDS.md) — Apple Music selection, public SoundCloud profile and playlist import, song marks, sharing and optional guides. See [the parked checklist](../docs/TEST_PLAN.md) for comparing on-screen controls with the car.
+- [Friends pilot](../docs/FRIENDS.md) — Apple Music selection, public SoundCloud profile and playlist import, editing the last drop, sharing and optional guides. See [the parked checklist](../docs/TEST_PLAN.md) for comparing on-screen controls with the car.
 
 - [decisions.md](decisions.md) — Product scope, monetization, trigger experiments, and device-validation constraints.
 - [commands.md](commands.md) — Local tests, Swift setup, cloud build/CI commands, and verified outcomes.

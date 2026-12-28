@@ -225,6 +225,7 @@ function changing(s){
   $('edit').close();editAt=-1;dragging=false;
   $('controls').inert=true;$('drop').disabled=true;
   $('marks').replaceChildren();$('ticks').replaceChildren();
+  say('Checking this recording…');
   $('count').textContent='–';$('now-cue').textContent='';
   $('source-info').textContent='Checking this recording…';
   $('toggle-suggestions').hidden=true;
@@ -655,7 +656,7 @@ function command(action,source='Screen',position){
     case 'toggle':s.playing?pause(s):play(s);break;
     case 'next':case 'previous':jump(s,action,source);break;
     case 'scrub':seek(s,position);say('Position · '+format(s.cursor.value));break;
-    case 'drop':if(!s.preview)saveHere(s);break;
+    case 'drop':if(!s.preview)saveHere(s,source==='Screen');break;
     default:return false;
   }
   return true;
@@ -706,7 +707,7 @@ function renderCues(s){
   });
   s.lastCue=-2;paint(s);playlists?.display(s);
 }
-function saveHere(s){
+function saveHere(s,reveal){
   const t=drop(s.cursor.value,s.track.duration,s.playing&&!s.cursor.pending?0.3:0);
   // Take the time at the tap. Confirm the recording before attaching it.
   // Some embedded players advance before the play event reaches this page.
@@ -727,13 +728,46 @@ function saveHere(s){
       if(s.isSet)queueMicrotask(()=>{if(s===session&&ticket===s.read)readTrack(s)});
       return;
     }
-    saveConfirmed(s,t);
+    saveConfirmed(s,t,reveal);
   });
 }
-function saveConfirmed(s,t){
-  if(s.points.some(c=>Math.abs(c.time-t)<.05)){say('Already marked at '+format(t));return;}
+// On an iPhone the new row can be below Safari's bottom bar. Keep the
+// edit action beside the confirmation, bound to the exact point after sorting.
+function confirmMark(s,point,already=false,reveal=false){
+  if(!point)return;
+  const time=format(point.time),ticket=s.read,status=$('status');
+  say((already?'Already marked at ':'Saved at ')+time);
+  const quick=button('editSaved','Edit',()=>{
+    if(!quick.isConnected||session!==s||!s.track||s.read!==ticket||s.preview)return;
+    const index=s.points.indexOf(point);
+    if(index!==-1)openEdit(s,index);
+  });
+  quick.setAttribute('aria-label','Edit saved checkpoint at '+time);
+  quick.prepend(symbol('edit'));
+  status.dataset.type='saved';
+  status.append(quick);
+  if(reveal){
+    const screen=window.visualViewport;
+    const bottom=screen?screen.offsetTop+screen.height:window.innerHeight;
+    const rect=$('drop').getBoundingClientRect();
+    if(rect.bottom>0&&rect.top<bottom&&status.getBoundingClientRect().bottom>bottom)
+      status.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+}
+function saveConfirmed(s,t,reveal){
+  const duplicate=s.points.find(c=>Math.abs(c.time-t)<.05);
+  if(duplicate){confirmMark(s,duplicate,true,reveal);return;}
+  // A Siri drop or a delayed widget reply may arrive while a different
+  // checkpoint is being edited. Sorting can move it to another row.
+  const editing=$('edit').open?s.points[editAt]?.time:undefined;
   s.points.push({time:t,label:''});
-  storePoints(s);playlists?.mode('marks');say('Saved at '+format(t));
+  storePoints(s);playlists?.mode('marks');
+  if(editing!==undefined){
+    editAt=s.points.findIndex(c=>c.time===editing);
+    if(editAt<0)$('edit').close();
+    else updateDraft(draft);
+  }
+  confirmMark(s,s.points.find(c=>c.time===t),false,reveal);
 }
 function updateDraft(time){
   draft=limit(time,session.track.duration);
@@ -751,7 +785,8 @@ function openEdit(s,i){
 $('save').onclick=()=>{
   if(!session?.points[editAt]||$('save').disabled)return;
   session.points[editAt]={time:draft,label:$('label').value.trim().slice(0,70)};
-  storePoints(session);$('edit').close();say('Saved at '+format(draft));
+  storePoints(session);$('edit').close();
+  confirmMark(session,session.points.find(c=>c.time===draft));
 };
 $('remove').onclick=()=>{
   if(!session?.points[editAt])return;
